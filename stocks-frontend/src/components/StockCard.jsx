@@ -1,42 +1,70 @@
-import { useState,useEffect } from "react";
-import { AiOutlineHeart, AiFillHeart } from "react-icons/ai";
-import axios from "axios";
-const StockCard = ({ stock }) => {
-  const [isWatchlisted, setIsWatchlisted] = useState(true);
-
-  const toggleWatchlist = (e) => {
-    e.stopPropagation();
-    setIsWatchlisted(!isWatchlisted);
-  };
-
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { FiArrowUpRight, FiStar } from 'react-icons/fi';
+import { api, getSession, inr, percent } from '../services/api';
+export default function StockCard({ stock, watchlisted = false, onWatchChange }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  async function toggle() {
+    setBusy(true);
+    setError('');
+    try {
+      await api(watchlisted ? `/user/wishlist/${stock.stock_symbol}` : '/user/wishlist/add', {
+        method: watchlisted ? 'DELETE' : 'POST',
+        body: watchlisted ? undefined : { stockSymbol: stock.stock_symbol },
+      });
+      onWatchChange?.();
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <div className="border border-gray-300 w-[18%] min-w-[200px] rounded-xl shadow-lg p-4 flex flex-col gap-4 justify-between mx-2 bg-white transition-transform hover:scale-105 relative">
-      {/* Watchlist Button */}
-      <button
-        className="absolute top-3 right-3 text-gray-500 hover:text-red-500 text-xl"
-        onClick={toggleWatchlist}
-      >
-        {isWatchlisted ? <AiFillHeart className="text-red-500" /> : <AiOutlineHeart />}
-      </button>
-
-      {/* Upper Section - Logo & Name */}
-      <div className="flex flex-col items-center gap-3">
-        <img className="w-14 h-14 border border-gray-400 rounded-full" src={stock.stock_img_url} alt={stock.company_name} />
-        <div className="text-center">
-          <h1 className="text-lg font-semibold text-gray-800">{stock.stock_symbol}</h1>
-          <h3 className="text-sm text-gray-600">{stock.company_name}</h3>
+    <article className="card hover:border-blue-200 transition-colors">
+      <div className="flex justify-between items-start">
+        <Link
+          to={`/stock/${stock.stock_symbol}`}
+          className="w-11 h-11 bg-blue-50 text-blue-600 flex items-center justify-center font-bold rounded-xl"
+        >
+          {stock.stock_symbol.slice(0, 2)}
+        </Link>
+        {getSession() && (
+          <button
+            aria-label={`${watchlisted ? 'Remove' : 'Add'} ${stock.stock_symbol} ${watchlisted ? 'from' : 'to'} watchlist`}
+            aria-pressed={watchlisted}
+            disabled={busy}
+            onClick={toggle}
+            className={watchlisted ? 'text-amber-500' : 'text-slate-300'}
+          >
+            <FiStar fill={watchlisted ? 'currentColor' : 'none'} />
+          </button>
+        )}
+      </div>
+      <Link to={`/stock/${stock.stock_symbol}`} className="block mt-5">
+        <div className="flex justify-between">
+          <h3>{stock.stock_symbol}</h3>
+          <FiArrowUpRight className="text-slate-400" />
         </div>
-      </div>
-
-      {/* Lower Section - Price & Change */}
-      <div className="flex justify-between items-center px-4 py-2 w-full bg-gray-100 rounded-md">
-        <p className="text-lg font-semibold text-gray-900">${stock.current_price}</p>
-        <p className={`${stock.price_change_percentage >= 0 ? "text-green-500" : "text-red-500"} font-medium`}>
-          {stock.price_change_percentage}%
+        <p className="muted text-xs mt-1">{stock.company_name}</p>
+        <div className="flex justify-between items-end mt-6">
+          <span className="number text-xl">{inr(stock.current_price)}</span>
+          <span
+            className={`text-sm font-semibold ${stock.price_change_percentage >= 0 ? 'positive' : 'negative'}`}
+          >
+            {percent(stock.price_change_percentage)}
+          </span>
+        </div>
+        <div className="border-t mt-4 pt-3 flex justify-between text-xs text-slate-400">
+          <span>{stock.sector || 'Equity'}</span>
+          <span>{stock.exchange}</span>
+        </div>
+      </Link>
+      {error && (
+        <p className="negative text-xs mt-3" role="alert">
+          {error}
         </p>
-      </div>
-    </div>
+      )}
+    </article>
   );
-};
-
-export default StockCard;
+}

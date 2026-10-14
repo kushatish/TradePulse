@@ -1,21 +1,10 @@
-const express = require('express');
-const router = express.Router();
-
-const stockController = require('../controllers/stockController');
-const authMiddleware = require('../middlewares/requireAuth');
-
-router.get('/data-points/:stock_symbol',
-   // authMiddleware.protect,
-   stockController.getStockDataPoints);
-
-router.get('/:stock_symbol/', stockController.getStockDetails);
-
-
-router.post('/list-new-stock/',
-   // authMiddleware.protect,
-   // authMiddleware.restrictTo('admin'),
-   stockController.listNewStock);
-
-router.get('/', stockController.getAllstocks);
-
+const router = require('express').Router();
+const c = require('../controllers/stockController');
+const auth = require('../middlewares/requireAuth');
+router.get('/data-points/:stock_symbol', c.getStockDataPoints);
+router.get('/:stock_symbol/events', c.streamQuotes);
+router.get('/:stock_symbol/book', c.getOrderBook);
+router.get('/:stock_symbol', c.getStockDetails);
+router.post('/list-new-stock', auth.protect, auth.restrictTo('admin'), c.listNewStock);
+router.get('/', c.getAllstocks);
 module.exports = router;

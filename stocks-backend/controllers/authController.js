@@ -1,131 +1,58 @@
-const db = require('../services/db');
 const bcrypt = require('bcrypt');
-const catchasync = require('../utils/catchasync');
-const User = db.User;
-const DematAccount = db.DematAccount;
+const db = require('../services/db');
+const catchAsync = require('../utils/catchasync');
 const AppError = require('../utils/Apperror');
-const jwt = require('../middlewares/jwt');
-const panverify = require('../services/panVerification');
-const addJobToQueue = require('../services/queue');
-
-const cookieopt = {
-  //2d
-  maxAge: 2 * 24 * 60 * 60 * 10000,
-  httpOnly: true,
-};
-
-exports.login = catchasync(async (req, res, next) => {
-  const { email, password } = req.body;
-
-  if (!email || !password) {
-    return next(new AppError('Email and password are required', 400));
-  }
-
-  const user = await User.findOne({ where: { email } });
-  if (!user) {
-    return next(new AppError('Invalid email or password', 401));
-  }
-
-  const passwordcheck = await bcrypt.compare(password, user.password);
-  if (!passwordcheck) {
-    return next(new AppError('Invalid email or password', 401));
-  }
-
-  const authtoken = jwt.sendtoken(user.id);
-  res.cookie('jwt', authtoken, cookieopt);
-
-  res.status(200).json({
-    message: 'Login successful',
-    user: {
-      id: user.id,
-      token: authtoken,
-      email: user.email,
-      username: user.username,
-    },
-  });
+const { parse, signupSchema, z } = require('../utils/validation');
+const { sendtoken } = require('../middlewares/jwt');
+const session = (user) => ({
+  id: user.id,
+  token: sendtoken(user.id),
+  email: user.email,
+  username: user.username,
 });
-
-exports.signup = catchasync(async (req, res, next) => {
-  const userdata = {
-    email: req.body.email,
-    username: req.body.username,
-    password: req.body.password,
-    role: req.body.role,
-    full_name: req.body.full_name,
-    phone_number: req.body.phone_number,
-    addressLine1: req.body.addressLine1,
-    addressLine2: req.body.addressLine2,
-    streetName: req.body.streetName,
-    zip: req.body.zip,
-    city: req.body.city,
-    state: req.body.state,
-    country: req.body.country,
-    pan_number: req.body.pan_number,
-  };
-
-  if (
-    !userdata.email ||
-    !userdata.username ||
-    !userdata.role ||
-    !userdata.password ||
-    !userdata.full_name
-  ) {
-    return next(
-      new AppError(
-        'Email, username, role, password, and full name are required',
-        400
-      )
+exports.login = catchAsync(async (req, res) => {
+  const { email, password } = parse(
+    z.object({
+      email: z.email().trim().toLowerCase(),
+      password: z
+        .string()
+        .min(1)
+        .max(72)
+        .refine((v) => Buffer.byteLength(v, 'utf8') <= 72, 'Password is too long'),
+    }),
+    req.body,
+  );
+  const user = await db.User.findOne({ where: { email } });
+  if (!user || user.account_status !== 'active' || !(await bcrypt.compare(password, user.password)))
+    throw new AppError('Invalid email or password', 401);
+  res.json({ message: 'Login successful', user: session(user) });
+});
+exports.signup = catchAsync(async (req, res) => {
+  const input = parse(signupSchema, req.body);
+  const user = await db.sequelize.transaction(async (transaction) => {
+    const created = await db.User.create(
+      { ...input, role: 'user', pan_verification_status: 'pending' },
+      { transaction },
     );
-  }
-
-  const existingUser = await User.findOne({ where: { email: userdata.email } });
-  if (existingUser) {
-    return next(new AppError('An account with this email already exists', 400));
-  }
-
-  // console.log("newUser");
-  const newUser = await User.create(userdata);
-  const newDematAccount = await DematAccount.create({
-    user_id: newUser.id,
-    balance: 0,
+    await db.DematAccount.create({ user_id: created.id, balance: 0 }, { transaction });
+    return created;
   });
-
-  const authtoken = jwt.sendtoken(newUser.id);
-  res.cookie('jwt', authtoken, cookieopt);
-
-  // await addJobToQueue('mailQueue', 'sendMail', {
-  //   email: newUser.email,
-  //   username: newUser.username,
-  //   full_name: newUser.full_name,
-  //   pan_number: newUser.pan_number,
-  //   createdat: newUser.createdAt,
-  //   email_type: 'welcome_mail',
-  // }, { attempts: 2, backoff: 60000 });
-
   res.status(201).json({
     status: 'success',
-    message: 'Signup successful.',
-    data: {
-      user: newUser.username,
-      token: authtoken,
-      email: newUser.email,
-      id: newUser.id,
-    },
+    message: 'Account created',
+    user: session(user),
   });
 });
-
-exports.verifypan = catchasync(async (req, res, next) => {
-  const pan_number = req.body.pan_number;
-  //const pandetails = await panverify('COZPJ0074E');
-
-  if (!pan_number) {
-    return next(new AppError('PAN number is required', 400));
-  }
-
-  const pandetails = await panverify(pan_number);
-
-  res.status(200).json({
-    status: 'success',
-    data: pandetails,
-  });
+exports.verifypan = catchAsync(async (req, res) => {
+  const { pan_number } = parse(z.object({ pan_number: signupSchema.shape.pan_number }), req.body);
+  if (process.env.DEMO_MODE === 'true')
+    return res.json({
+      status: 'success',
+      demo: true,
+      data: { data: { pan_number } },
+    });
+  if (!process.env.DEEPVUE_CLIENTID || !process.env.DEEPVUE_SECRET_KEY)
+    throw new AppError('PAN verification is not configured', 503);
+  const data = await require('../services/panVerification')(pan_number);
+  res.json({ status: 'success', data });
 });

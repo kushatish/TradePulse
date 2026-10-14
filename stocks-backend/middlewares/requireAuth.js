@@ -1,53 +1,28 @@
-//requireAuth.js
 const db = require('../services/db');
-const catchasync = require('../utils/catchasync');
 const jwt = require('jsonwebtoken');
+const catchAsync = require('../utils/catchasync');
 const AppError = require('../utils/Apperror');
-const { promisify } = require('util');
-const User = db.User;
-
-exports.protect = catchasync(async (req, res, next) => {
-  let token;
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith('Bearer')
-  ) {
-    token = req.headers.authorization.split(' ')[1];
+exports.protect = catchAsync(async (req, res, next) => {
+  const token = req.get('Authorization')?.match(/^Bearer ([^ ]+)$/)?.[1];
+  if (!token) throw new AppError('Please sign in', 401);
+  let decoded;
+  try {
+    decoded = jwt.verify(token, process.env.JWT_SECRET, {
+      algorithms: ['HS256'],
+    });
+  } catch {
+    throw new AppError('Session expired or invalid; please sign in again', 401);
   }
-
-  if (!token) {
-    return next(new AppError('You are not logged in!'), 401);
-  }
-
-  const decoded = await promisify(jwt.verify)(token, process.env.JWT_SECRET);
-
-  //All attributes are selected since we may have to handle schema changes
-  const currentuser = await User.findOne({
-    where: { id: decoded.id },
-    // attributes: [
-    //   'id',
-    //   'email',
-    //   'role',
-    //   'username',
-    //   'full_name',
-    //   'wishlist',
-    // ],
+  const user = await db.User.findByPk(decoded.id, {
+    attributes: { exclude: ['password'] },
   });
-
-  if (!currentuser) {
-    return next(
-      new AppError('User may have been deleted or do not exist', 401)
-    );
-  }
-  req.user = currentuser;
+  if (!user || user.account_status !== 'active') throw new AppError('Account is unavailable', 401);
+  req.user = user;
   next();
 });
-
-exports.restrictTo = (...roles) => {
-  return (req, res, next) => {
-    if (!roles.includes(req.user.role)) {
-      return next(new AppError('U dont have access to this route', 403));
-    }
+exports.restrictTo =
+  (...roles) =>
+  (req, res, next) => {
+    if (!roles.includes(req.user.role)) return next(new AppError('Access denied', 403));
     next();
   };
-};

@@ -1,15 +1,7 @@
-const express = require('express');
-const router = express.Router();
-
-const orderController = require('../controllers/orderController');
-const authMiddleware = require('../middlewares/requireAuth');
-
-router.get('/:status', authMiddleware.protect,orderController.getOrderofUser);
-router.post(
-  '/place-order/',
-  authMiddleware.protect,
-  //authMiddleware.restrictTo('user'),
-  orderController.placeOrder
-);
-
+const router = require('express').Router();
+const c = require('../controllers/orderController');
+router.use(require('../middlewares/requireAuth').protect);
+router.post('/place-order', c.placeOrder);
+router.post('/:id/cancel', c.cancelOrder);
+router.get('/:status', c.getOrderofUser);
 module.exports = router;

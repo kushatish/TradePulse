@@ -3,13 +3,9 @@ const router = express.Router();
 const authMiddleware = require('../middlewares/requireAuth');
 const paymentController = require('../controllers/paymentController');
 
+router.post('/demo-funds', authMiddleware.protect, paymentController.addDemoFunds);
+router.post('/payment_intent', authMiddleware.protect, paymentController.getCheckoutSession);
 
-router.post(
-  '/payment_intent',
-  authMiddleware.protect,
-  paymentController.getCheckoutSession
-);
-
-router.get('/history',authMiddleware.protect,paymentController.getpaymentforuser)
-router.get('/',authMiddleware.protect,paymentController.getBalance)
+router.get('/history', authMiddleware.protect, paymentController.getpaymentforuser);
+router.get('/', authMiddleware.protect, paymentController.getBalance);
 module.exports = router;

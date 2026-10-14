@@ -1,241 +1,138 @@
-// import { useState } from "react";
-// import {FaWallet, FaPlusCircle } from "react-icons/fa";
-
-// const Wallet = () => {
-//     const [balance, setBalance] = useState(5000); // Default balance
-//   const [transactions, setTransactions] = useState([
-//     { date: "12 Feb 2025", amount: 1000 },
-//     { date: "08 Feb 2025", amount: 2000 },
-//     { date: "03 Feb 2025", amount: 1500 },
-//   ]);
-//   const [amount, setAmount] = useState("");
-//   const handleTopUp = () => {
-//     if (!amount || amount <= 0) return;
-//     const newTransaction = { date: new Date().toLocaleDateString(), amount: Number(amount) };
-//     setTransactions([newTransaction, ...transactions]);
-//     setBalance(balance + Number(amount));
-//     setAmount("");
-//   };
-//   return (
-//     <div className="w-full min-h-screen p-6">
-//       {/* Wallet Balance Section */}
-//       <div className="flex items-center justify-between bg-white shadow-md p-5 rounded-lg mb-6">
-//         <div className="flex items-center space-x-3">
-//           <FaWallet className="text-blue-500 text-4xl" />
-//           <div>
-//             <h2 className="text-lg font-semibold text-gray-600">Wallet Balance</h2>
-//             <p className="text-3xl font-bold text-green-600">₹{balance.toLocaleString()}</p>
-//           </div>
-//         </div>
-//         <button
-//           onClick={handleTopUp}
-//           className="flex items-center bg-blue-500 text-white px-5 py-3 rounded-lg hover:bg-blue-600 transition"
-//         >
-//           <FaPlusCircle className="mr-2" />
-//           Top-Up
-//         </button>
-//       </div>
-
-//       {/* Top-Up Input Section */}
-//       <div className="bg-white p-5 rounded-lg shadow-md mb-6">
-//         <h3 className="text-lg font-semibold text-gray-700 mb-3">Add Money</h3>
-//         <div className="flex space-x-3">
-//           <input
-//             type="number"
-//             value={amount}
-//             onChange={(e) => setAmount(e.target.value)}
-//             className="w-full p-3 border rounded-lg outline-none focus:ring-2 focus:ring-blue-400"
-//             placeholder="Enter amount"
-//           />
-//           <button
-//             onClick={handleTopUp}
-//             className="flex items-center bg-blue-500 text-white px-5 py-3 rounded-lg hover:bg-blue-600 transition"
-//           >
-//             <FaPlusCircle className="mr-2" />
-//             Add
-//           </button>
-//         </div>
-//       </div>
-
-//       {/* Transaction History */}
-//       <div className="bg-white p-5 rounded-lg shadow-md">
-//         <h3 className="text-lg font-semibold text-gray-700 mb-3">Recent Transactions</h3>
-//         {transactions.length === 0 ? (
-//           <p className="text-gray-500">No transactions yet.</p>
-//         ) : (
-//           <ul className="space-y-3">
-//             {transactions.map((tx, index) => (
-//               <li key={index} className="flex justify-between p-3 bg-gray-100 rounded-lg">
-//                 <span className="text-gray-600">{tx.date}</span>
-//                 <span className="font-semibold text-blue-600">+₹{tx.amount.toLocaleString()}</span>
-//               </li>
-//             ))}
-//           </ul>
-//         )}
-//       </div>
-//     </div>
-//   )
-// }
-
-// export default Wallet
-
-
-
-
-
-
-
-
-
-import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom"; // For programmatic navigation
-import { FaWallet, FaPlusCircle } from "react-icons/fa";
-
-const Wallet = () => {
-  const [balance, setBalance] = useState(0);
-  const [transactions, setTransactions] = useState([]);
-  const [amount, setAmount] = useState("");
-  const [loading, setLoading] = useState(false);
-  const navigate = useNavigate();
-
-  // Fetch wallet balance from DB
-  const fetchBalance = async () => {
+import { useRef, useState } from 'react';
+import useResource from '../hooks/useResource';
+import { api, inr } from '../services/api';
+import Feedback from './Feedback';
+export default function Wallet() {
+  const balance = useResource('/payment', 10000);
+  const history = useResource('/payment/history', 10000);
+  const [amount, setAmount] = useState('10000');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const retryKey = useRef(null);
+  async function addFunds(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setSuccess('');
+    const path = balance.data?.demo ? '/payment/demo-funds' : '/payment/payment_intent';
+    const signature = `${path}:${amount}`;
+    if (retryKey.current?.signature !== signature)
+      retryKey.current = { signature, key: crypto.randomUUID() };
     try {
-      const response = await fetch("http://localhost:8000/api/v1/payment", {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-          "Content-Type": "application/json",
-        },
+      const data = await api(path, {
+        method: 'POST',
+        body: { amount: Number(amount) },
+        key: retryKey.current.key,
       });
-      const data = await response.json();
-      if (data.success) {
-        setBalance(data.balance);
+      retryKey.current = null;
+      if (data.url) window.location.assign(data.url);
+      else {
+        setSuccess(data.message);
+        balance.refresh();
+        history.refresh();
       }
-    } catch (error) {
-      console.error("Error fetching balance:", error);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
-  };
-
-  // Fetch payment history from backend
-  const fetchPaymentHistory = async () => {
-    try {
-      const response = await fetch("http://localhost:8000/api/v1/payment/history", {
-        method: "GET",
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-          "Content-Type": "application/json",
-        },
-      });
-      const data = await response.json();
-      if (data.success && data.payments) {
-        // Transform payments if needed (for example, ensure date is in a readable format)
-        setTransactions(data.payments);
-      }
-    } catch (error) {
-      console.error("Error fetching payment history:", error);
-    }
-  };
-
-  // Load balance and transactions on component mount
-  useEffect(() => {
-    fetchBalance();
-    fetchPaymentHistory();
-  }, []);
-
-  // Handle Top-Up: create checkout session and redirect
-  const handleTopUp = async () => {
-    if (!amount || Number(amount) <= 0) return;
-
-    setLoading(true);
-    try {
-      console.log(`Bearer ${localStorage.getItem("token")}`)
-      const response = await fetch("http://localhost:8000/api/v1/payment/payment_intent", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${localStorage.getItem("token")}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ amount: Number(amount) }),
-      });
-      const data = await response.json();
-      if (data.status === "success" && data.url) {
-        // Redirect to Stripe checkout session
-        window.location.href = data.url;
-      } else {
-        console.error("Error creating checkout session", data);
-      }
-    } catch (error) {
-      console.error("Error during top-up:", error);
-    }
-    setLoading(false);
-  };
-
+  }
   return (
-    <div className="w-full min-h-screen p-6">
-      {/* Wallet Balance Section */}
-      <div className="flex items-center justify-between bg-white shadow-md p-5 rounded-lg mb-6">
-        <div className="flex items-center space-x-3">
-          <FaWallet className="text-blue-500 text-4xl" />
-          <div>
-            <h2 className="text-lg font-semibold text-gray-600">Wallet Balance</h2>
-            <p className="text-3xl font-bold text-green-600">₹{balance.toLocaleString()}</p>
+    <div className="space-y-6">
+      <Feedback loading={balance.loading} error={balance.error} retry={balance.refresh} />
+      {balance.data && (
+        <>
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div className="card !bg-[#142440] text-white">
+              <p className="eyebrow !text-slate-400">Available to trade</p>
+              <p className="number text-4xl mt-4">{inr(balance.data.balance)}</p>
+              <p className="text-slate-400 text-xs mt-4">Your unreserved wallet balance</p>
+            </div>
+            <div className="card">
+              <p className="eyebrow">Reserved for buy orders</p>
+              <p className="number text-3xl mt-4">{inr(balance.data.reservedBalance)}</p>
+              <p className="muted text-xs mt-4">
+                Released on cancellation or returned as price improvement.
+              </p>
+            </div>
           </div>
-        </div>
-        <button
-          onClick={handleTopUp}
-          disabled={loading}
-          className="flex items-center bg-blue-500 text-white px-5 py-3 rounded-lg hover:bg-blue-600 transition"
-        >
-          <FaPlusCircle className="mr-2" />
-          {loading ? "Processing..." : "Top-Up"}
-        </button>
-      </div>
-
-      {/* Top-Up Input Section */}
-      <div className="bg-white p-5 rounded-lg shadow-md mb-6">
-        <h3 className="text-lg font-semibold text-gray-700 mb-3">Add Money</h3>
-        <div className="flex space-x-3">
-          <input
-            type="number"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            className="w-full p-3 border rounded-lg outline-none focus:ring-2 focus:ring-blue-400"
-            placeholder="Enter amount"
-          />
-          <button
-            onClick={handleTopUp}
-            disabled={loading}
-            className="flex items-center bg-blue-500 text-white px-5 py-3 rounded-lg hover:bg-blue-600 transition"
-          >
-            <FaPlusCircle className="mr-2" />
-            {loading ? "Processing..." : "Add"}
-          </button>
-        </div>
-      </div>
-
-      {/* Transaction History */}
-      <div className="bg-white p-5 rounded-lg shadow-md">
-        <h3 className="text-lg font-semibold text-gray-700 mb-3">Recent Transactions</h3>
-        {transactions.length === 0 ? (
-          <p className="text-gray-500">No transactions yet.</p>
-        ) : (
-          <ul className="space-y-3">
-            {transactions.map((tx, index) => (
-              <li key={index} className="flex justify-between p-3 bg-gray-100 rounded-lg">
-                <span className="text-gray-600">
-                  {tx.date ? new Date(tx.date).toLocaleDateString() : "N/A"}
-                </span>
-                <span className="font-semibold text-blue-600">
-                  +₹{Number(tx.amount).toLocaleString()}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <section className="card">
+            <h2>{balance.data.demo ? 'Add virtual funds' : 'Stripe test checkout'}</h2>
+            <p className="muted mt-2 mb-5">
+              {balance.data.demo
+                ? 'Demo funds have no real monetary value. Add up to ₹1,00,000 at a time.'
+                : 'Use a Stripe test card to exercise the signed payment webhook.'}
+            </p>
+            <form onSubmit={addFunds} className="flex flex-wrap gap-3 items-end">
+              <label className="field flex-1 min-w-44">
+                Amount (INR)
+                <input
+                  type="number"
+                  min="1"
+                  max="100000"
+                  step="0.01"
+                  required
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+              </label>
+              <button disabled={busy} className="btn">
+                {busy
+                  ? 'Processing…'
+                  : balance.data.demo
+                    ? 'Add demo funds'
+                    : 'Continue to checkout'}
+              </button>
+            </form>
+            {error && (
+              <div className="notice error mt-4" role="alert">
+                {error}
+              </div>
+            )}
+            {success && (
+              <div className="notice success mt-4" role="status">
+                {success}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+      <section className="card">
+        <h2 className="mb-5">Funding history</h2>
+        <Feedback loading={history.loading} error={history.error} retry={history.refresh} />
+        {history.data && (
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.data.payments.map((p) => (
+                  <tr key={p.payment_id}>
+                    <td>{new Date(p.createdAt).toLocaleString()}</td>
+                    <td className="number">{inr(p.amount)}</td>
+                    <td>
+                      <span className="tag">
+                        {p.status === 'demo.succeeded'
+                          ? 'Virtual credit'
+                          : p.status === 'payment_intent.succeeded'
+                            ? 'Confirmed'
+                            : 'Pending checkout'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {!history.data.payments.length && <div className="empty">No wallet funding yet.</div>}
+          </div>
         )}
-      </div>
+      </section>
     </div>
   );
-};
-
-export default Wallet;
+}

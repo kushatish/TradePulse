@@ -27,8 +27,9 @@ module.exports = (sequelize, DataTypes) => {
       allowNull: false,
       unique: true,
     },
+    webhook_event_id: { type: DataTypes.STRING, allowNull: true },
     amount: {
-      type: DataTypes.FLOAT,
+      type: DataTypes.DECIMAL(15, 2),
       allowNull: false,
     },
     //Update after every webhook event

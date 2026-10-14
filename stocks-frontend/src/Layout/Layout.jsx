@@ -1,6 +1,6 @@
-import Footer from "../components/Footer";
-import Header from "../components/Header";
-import Routers from "../Routers/Routers";
+import Footer from '../components/Footer';
+import Header from '../components/Header';
+import Routers from '../Routers/Routers';
 
 const Layout = () => {
   return (

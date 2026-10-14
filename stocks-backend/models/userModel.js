@@ -93,16 +93,14 @@ module.exports = (sequelize, DataTypes) => {
           if (value) {
             const items = value.split(',');
             if (items.length > 10) {
-              throw new Error(
-                'Wishlist can contain up to 10 stock symbols only.'
-              );
+              throw new Error('Wishlist can contain up to 10 stock symbols only.');
             }
           }
         },
       },
     },
     total_portfolio_value: {
-      type: DataTypes.FLOAT,
+      type: DataTypes.DECIMAL(15, 2),
       defaultValue: 0.0,
     },
     account_status: {

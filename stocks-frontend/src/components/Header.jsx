@@ -1,64 +1,61 @@
-import { Link, useLocation } from "react-router-dom";
-import { useEffect,useState } from "react";
-
-const Header = () => {
-  const [user, setUser] = useState(null);
-  const location = useLocation();
-  const isExploreActive =
-    location.pathname === "/" || location.pathname === "/home";
-  const isDashboardActive = location.pathname.startsWith("/dashboard");
-  useEffect(() => {
-    // Retrieve user from localStorage
-    const storedUser = localStorage.getItem("user");
-    if (storedUser) {
-      try {
-        const parsedUser = JSON.parse(storedUser);
-        setUser(parsedUser);
-      } catch (error) {
-        console.error("Error parsing user data:", error);
-      }
-    }
-  }, []);
-
+import useSession from '../hooks/useSession';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { FiActivity, FiLogOut, FiUser } from 'react-icons/fi';
+import { logout } from '../services/api';
+export default function Header() {
+  const session = useSession();
+  const navigate = useNavigate();
   return (
-    <div className="sticky top-0 z-50 bg-white shadow-sm">
-      <div className="flex flex-row justify-around items-center mt-1 py-4">
-        <div>
-          <h1 className="text-3xl font-bold">DirectXchange</h1>
-        </div>
-        <div className="flex flex-row gap-[50px] text-xl">
-          <div className={isExploreActive ? "text-blue-500 font-bold" : ""}>
-            <Link to="/">Explore</Link>
-          </div>
-          <div className={isDashboardActive ? "text-blue-500 font-bold" : ""}>
-            <Link to="/dashboard">Dashboard</Link>
-          </div>
-        </div>
-        <div className="flex flex-row gap-2">
-          <input
-            type="search"
-            placeholder="Search Stock"
-            className="border border-slate-200 rounded-md p-[6px] w-[400px]"
-          />
-        </div>
-        <div>
-          {user ? (
-            // Show username if user exists
-            <span className="font-semibold px-4 py-2 rounded">
-              {user.username}
-            </span>
-          ) : (
-            // Otherwise, show Login button
-            <Link to="/login">
-              <button className="py-2 bg-blue-500 text-white hover:bg-blue-600 transition-colors w-[100px] rounded">
-                Login
+    <header className="bg-white border-b border-slate-200 sticky top-0 z-50">
+      <div className="max-w-[1320px] mx-auto px-4 sm:px-8 py-4 flex flex-wrap items-center gap-5">
+        <Link to="/" className="brand font-extrabold text-xl flex items-center gap-2">
+          <span className="bg-blue-600 text-white p-2 rounded-xl">
+            <FiActivity />
+          </span>
+          Trade<span className="text-blue-600 -ml-2">Pulse</span>
+        </Link>
+        <nav aria-label="Main navigation" className="flex gap-5 text-sm ml-auto sm:ml-6">
+          <NavLink
+            to="/"
+            end
+            className={({ isActive }) => (isActive ? 'text-blue-600 font-bold' : 'text-slate-500')}
+          >
+            Markets
+          </NavLink>
+          <NavLink
+            to="/dashboard"
+            className={({ isActive }) => (isActive ? 'text-blue-600 font-bold' : 'text-slate-500')}
+          >
+            Workspace
+          </NavLink>
+        </nav>
+        <span className="tag hidden md:inline ml-auto">PAPER TRADING</span>
+        <div className="flex items-center gap-3 sm:ml-auto md:ml-0">
+          {session ? (
+            <>
+              <Link to="/profile" className="text-sm flex gap-2 items-center">
+                <FiUser />
+                {session.username}
+              </Link>
+              <button
+                aria-label="Sign out"
+                title="Sign out"
+                onClick={() => {
+                  logout();
+                  navigate('/');
+                }}
+                className="text-slate-500"
+              >
+                <FiLogOut />
               </button>
+            </>
+          ) : (
+            <Link to="/login" className="btn">
+              Sign in
             </Link>
           )}
         </div>
       </div>
-    </div>
+    </header>
   );
-};
-
-export default Header;
+}

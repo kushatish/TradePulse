@@ -7,15 +7,12 @@ async function getauthtoken() {
     formdata.append('client_id', process.env.DEEPVUE_CLIENTID);
     formdata.append('client_secret', process.env.DEEPVUE_SECRET_KEY);
 
-    const response = await axios.post(
-      'https://production.deepvue.tech/v1/authorize',
-      formdata,
-      {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
-      }
-    );
+    const response = await axios.post('https://production.deepvue.tech/v1/authorize', formdata, {
+      timeout: 8000,
+      headers: {
+        'Content-Type': 'multipart/form-data',
+      },
+    });
 
     return response.data.access_token;
   } catch {
@@ -27,15 +24,15 @@ async function getauthtoken() {
 async function panverify(pan_number) {
   try {
     const token = await getauthtoken();
-    console.log(token);
     const response = await axios.get(
       `https://production.deepvue.tech/v1/verification/pan-plus?pan_number=${pan_number}`,
       {
+        timeout: 8000,
         headers: {
           Authorization: `Bearer ${token}`,
           'x-api-key': process.env.DEEPVUE_SECRET_KEY,
         },
-      }
+      },
     );
 
     //console.log('verification success',response.data)

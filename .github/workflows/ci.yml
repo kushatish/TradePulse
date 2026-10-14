@@ -1,0 +1,127 @@
+name: TradePulse checks
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: tradepulse_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    defaults:
+      run:
+        working-directory: stocks-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: stocks-backend/package-lock.json
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run check
+      - run: npm test
+      - run: npm run test:integration
+        env:
+          TEST_DATABASE_URL: postgres://postgres:test-password@localhost:5432/tradepulse_test
+  system-smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: tradepulse
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: [6379:6379]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:test-password@localhost:5432/tradepulse
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-test-secret-with-at-least-thirty-two-characters
+      DEMO_MODE: 'true'
+      DEMO_PASSWORD: DemoTrade123!
+      SMOKE_ALLOW_DEMO: 'true'
+    defaults:
+      run:
+        working-directory: stocks-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: stocks-backend/package-lock.json
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run db:seed
+      - name: Start API and worker
+        run: |
+          node server.js > /tmp/tradepulse-api.log 2>&1 &
+          node workers/matchingWorker.js > /tmp/tradepulse-worker.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://localhost:8000/health/ready; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/tradepulse-api.log
+          exit 1
+      - run: npm run test:smoke
+      - name: Service logs on failure
+        if: failure()
+        run: |
+          cat /tmp/tradepulse-api.log || true
+          cat /tmp/tradepulse-worker.log || true
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: stocks-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: stocks-frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run lint
+      - run: npm run build
+
+  docker-demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate and start packaged demo
+        run: |
+          docker compose config --quiet
+          docker compose up --build --detach --wait --wait-timeout 180
+      - name: Seed and verify packaged trading flow
+        run: |
+          docker compose exec -T api npm run db:seed
+          docker compose exec -T -e SMOKE_ALLOW_DEMO=true api npm run test:smoke
+          curl --fail --silent http://localhost:8080/ > /tmp/tradepulse-index.html
+          test -s /tmp/tradepulse-index.html
+          curl --fail --silent http://localhost:8080/health/ready
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Stop disposable containers
+        if: always()
+        run: docker compose down --volumes

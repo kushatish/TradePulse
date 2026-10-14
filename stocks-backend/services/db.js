@@ -1,36 +1,30 @@
-//db.js
-const { Sequelize } = require('sequelize');
-
-// Import models
-const UserModel = require('../models/userModel');
-const StockModel = require('../models/stockModel');
-const DematAccountModel = require('../models/dematModel');
-const PaymentModel = require('../models/paymentModel');
-const OrderModel = require('../models/orderModel');
-const TransactionModel = require('../models/transactionModel');
-
-const sequelize = new Sequelize(
-  process.env.DB_NAME,
-  process.env.DB_USER,
-  process.env.DB_PASSWORD,
-  {
-    host: 'localhost',
-    port: process.env.DB_HOST,
-    dialect: 'postgres',
-    logging: false,
-  }
-);
-
-const db = {
-  Sequelize,
-  sequelize,
-};
-
-db.User = UserModel(sequelize, Sequelize);
-db.Stock = StockModel(sequelize, Sequelize);
-db.DematAccount = DematAccountModel(sequelize, Sequelize);
-db.Payment = PaymentModel(sequelize, Sequelize);
-db.Order = OrderModel(sequelize, Sequelize);
-db.Transaction = TransactionModel(sequelize, Sequelize);
-
+const { Sequelize, DataTypes } = require('sequelize');
+const sequelize = process.env.DATABASE_URL
+  ? new Sequelize(process.env.DATABASE_URL, {
+      dialect: 'postgres',
+      logging: false,
+      pool: { max: 10 },
+    })
+  : new Sequelize(
+      process.env.DB_NAME || 'tradepulse',
+      process.env.DB_USER || 'tradepulse',
+      process.env.DB_PASSWORD || 'tradepulse',
+      {
+        host: process.env.DB_HOST || 'localhost',
+        port: Number(process.env.DB_PORT || 5432),
+        dialect: 'postgres',
+        logging: false,
+      },
+    );
+const db = { Sequelize, sequelize };
+for (const [name, file] of Object.entries({
+  User: 'user',
+  Stock: 'stock',
+  DematAccount: 'demat',
+  Payment: 'payment',
+  Order: 'order',
+  Transaction: 'transaction',
+})) {
+  db[name] = require(`../models/${file}Model`)(sequelize, DataTypes);
+}
 module.exports = db;

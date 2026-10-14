@@ -1,28 +1,51 @@
 {
-  "name": "stocks-backend",
+  "name": "tradepulse-api",
   "version": "1.0.0",
   "main": "app.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "nodemon server.js"
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "worker": "node workers/matchingWorker.js",
+    "test": "node --test tests/domain.test.js tests/provider.test.js",
+    "test:integration": "node --test --test-concurrency=1 tests/integration.test.js",
+    "db:migrate": "node scripts/migrate.js",
+    "db:seed": "node scripts/seed.js",
+    "check": "node scripts/check.js",
+    "benchmark": "node scripts/benchmark.js",
+    "test:smoke": "node scripts/smoke.js",
+    "format": "prettier --ignore-path ../.prettierignore --write . ../stocks-frontend/src ../stocks-frontend/tests ../docs ../README.md ../compose.yaml ../.github",
+    "format:check": "prettier --ignore-path ../.prettierignore --check . ../stocks-frontend/src ../stocks-frontend/tests ../docs ../README.md ../compose.yaml ../.github"
   },
   "author": "",
   "license": "ISC",
-  "description": "",
+  "description": "Transactional paper-trading exchange with PostgreSQL settlement, BullMQ recovery and SSE quotes",
   "dependencies": {
     "axios": "^1.7.9",
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
     "bullmq": "^5.35.1",
-    "chalk": "^5.4.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.1",
+    "helmet": "^8.3.0",
     "ioredis": "^5.4.2",
     "jsonwebtoken": "^9.0.2",
-    "nodemailer": "^6.10.0",
-    "nodemon": "^3.1.9",
     "pg": "^8.13.1",
     "sequelize": "^6.37.5",
-    "stripe": "^17.6.0"
+    "stripe": "^17.6.0",
+    "zod": "^4.6.7"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "embedded-postgres": "^18.4.0-beta.17",
+    "prettier": "^3.9.10",
+    "supertest": "^7.3.1"
+  },
+  "overrides": {
+    "sequelize": {
+      "uuid": "^11.1.1"
+    }
   }
 }

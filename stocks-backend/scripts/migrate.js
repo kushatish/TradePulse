@@ -1,0 +1,45 @@
+require('dotenv').config({ path: process.env.ENV_FILE || './config.env' });
+const db = require('../services/db');
+async function migrate() {
+  await db.sequelize.transaction(async (transaction) => {
+    await db.sequelize.query("SELECT pg_advisory_xact_lock(hashtext('tradepulse:migrations'))", {
+      transaction,
+    });
+    await db.sequelize.query(
+      'CREATE TABLE IF NOT EXISTS schema_migrations (version VARCHAR(100) PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())',
+      { transaction },
+    );
+    const [rows] = await db.sequelize.query(
+      "SELECT version FROM schema_migrations WHERE version='001_transactional_exchange'",
+      { transaction },
+    );
+    if (rows.length) return;
+    const [legacy] = await db.sequelize.query(`SELECT to_regclass('public."Orders"') AS orders`, {
+      transaction,
+    });
+    if (legacy[0].orders)
+      throw new Error(
+        'Existing legacy schema detected. Back up the database and use a fresh tradepulse database; automatic destructive migration is disabled. See docs/ARCHITECTURE.md.',
+      );
+    await db.sequelize.sync({ transaction });
+    // Defense in depth: these checks also protect writes outside the API.
+    await db.sequelize.query(
+      `ALTER TABLE "DematAccounts" ADD CONSTRAINT wallet_nonnegative CHECK (balance >= 0 AND reserved_balance >= 0);
+      ALTER TABLE "Orders" ADD CONSTRAINT order_quantities CHECK (quantity > 0 AND filled_quantity >= 0 AND filled_quantity <= quantity AND reserved_value >= 0 AND reservation_price > 0);
+      ALTER TABLE "Transactions" ADD CONSTRAINT execution_positive CHECK (quantity > 0 AND price > 0 AND total_value > 0);
+      ALTER TABLE "Payments" ADD CONSTRAINT payment_positive CHECK (amount > 0);
+      INSERT INTO schema_migrations(version) VALUES ('001_transactional_exchange')`,
+      { transaction },
+    );
+  });
+  console.log('Schema migration complete');
+}
+if (require.main === module)
+  migrate()
+    .then(() => db.sequelize.close())
+    .catch(async (err) => {
+      console.error(err.message);
+      await db.sequelize.close();
+      process.exitCode = 1;
+    });
+module.exports = migrate;

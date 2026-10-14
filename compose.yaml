@@ -1,0 +1,79 @@
+services:
+  postgres:
+    init: true
+    restart: unless-stopped
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: tradepulse
+      POSTGRES_PASSWORD: tradepulse
+      POSTGRES_DB: tradepulse
+    ports: ['127.0.0.1:5432:5432']
+    volumes: ['postgres-data:/var/lib/postgresql/data']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U tradepulse']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  redis:
+    init: true
+    restart: unless-stopped
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports: ['127.0.0.1:6379:6379']
+    volumes: ['redis-data:/data']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  api:
+    init: true
+    restart: unless-stopped
+    build: ./stocks-backend
+    environment: &app-env
+      NODE_ENV: development
+      DATABASE_URL: postgres://tradepulse:tradepulse@postgres:5432/tradepulse
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:-local-demo-secret-change-before-public-hosting-123456}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:8080}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      DEEPVUE_CLIENTID: ${DEEPVUE_CLIENTID:-}
+      DEEPVUE_SECRET_KEY: ${DEEPVUE_SECRET_KEY:-}
+      DEMO_MODE: ${DEMO_MODE:-true}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-DemoTrade123!}
+      TRUST_PROXY: 'true'
+    command: ['sh', '-c', 'npm run db:migrate && exec node server.js']
+    ports: ['127.0.0.1:8000:8000']
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:8000/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  worker:
+    init: true
+    restart: unless-stopped
+    build: ./stocks-backend
+    environment: *app-env
+    command: ['node', 'workers/matchingWorker.js']
+    depends_on:
+      api: { condition: service_healthy }
+  web:
+    init: true
+    restart: unless-stopped
+    build: ./stocks-frontend
+    ports: ['127.0.0.1:8080:80']
+    depends_on:
+      api: { condition: service_healthy }
+volumes:
+  postgres-data:
+  redis-data:

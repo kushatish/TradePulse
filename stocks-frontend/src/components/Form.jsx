@@ -1,158 +1,143 @@
-import { useState } from "react";
-import axios from "axios";
-const Form = ({stockSymbol}) => {
-  const [type, setType] = useState("buy");
-  const [orderType, setOrderType] = useState("market");
-  const [quantity, setQuantity] = useState("");
-  const [price, setPrice] = useState("");
-  const [triggerPrice, setTriggerPrice] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError("");
-    setSuccess("");
-
+import { useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api, getSession, inr } from '../services/api';
+export default function Form({ stockSymbol, currentPrice, onPlaced }) {
+  const [side, setSide] = useState('buy');
+  const [mode, setMode] = useState('limit');
+  const [quantity, setQuantity] = useState('1');
+  const [price, setPrice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const attempt = useRef(null);
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setSuccess('');
+    const body = {
+      stock_symbol: stockSymbol,
+      quantity: Number(quantity),
+      order_type: side,
+      order_mode: mode,
+      price: mode === 'limit' ? Number(price || currentPrice) : null,
+    };
+    const signature = JSON.stringify(body);
+    if (attempt.current?.signature !== signature)
+      attempt.current = { signature, key: crypto.randomUUID() };
     try {
-      const token = localStorage.getItem("token"); // Assuming token is stored in localStorage
-
-      const orderData = {
-        stock_symbol: stockSymbol,
-        price: orderType === "market" ? null : parseFloat(price),
-        quantity: parseInt(quantity, 10),
-        order_type: type,
-        order_mode: orderType,
-        trigger_price: triggerPrice ? parseFloat(triggerPrice) : null,
-      };
-      console.log(orderData);
-      const response = await axios.post("http://localhost:8000/api/v1/order/place-order/", orderData, {
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`, // Include auth token
-        },
-      });
-      console.log(response);
-
-      setSuccess("Order placed successfully!");
-      setType("buy");
-      setOrderType("market");
-      setQuantity("");
-      setPrice("");
-      setTriggerPrice("");
+      await api('/order/place-order', { method: 'POST', body, key: attempt.current.key });
+      attempt.current = null;
+      setSuccess('Order accepted. Track its fills in your workspace.');
+      onPlaced?.();
     } catch (err) {
-      setError(err.response?.data?.message || "Something went wrong");
+      setError(err.message);
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
-  };
+  }
+  const estimated =
+    Number(quantity) * (mode === 'market' ? currentPrice : Number(price || currentPrice));
   return (
-    <div className="flex flex-col border border-slate-200 p-4">
-      <div className="text-xl font-bold">{stockSymbol}</div>
-
-      <div className="flex gap-4 mb-6">
-        <button
-          className={`flex-1 py-3 rounded transition-colors ${
-            type === "buy" ? "bg-blue-500 text-white" : "bg-white border border-blue-500 text-blue-500"
-          }`}
-          onClick={() => setType("buy")}
-        >
-          Buy
-        </button>
-        <button
-          className={`flex-1 py-3 rounded transition-colors ${
-            type === "sell" ? "bg-blue-500 text-white" : "bg-white border border-blue-500 text-blue-500"
-          }`}
-          onClick={() => setType("sell")}
-        >
-          Sell
-        </button>
+    <section className="card lg:sticky lg:top-24">
+      <p className="eyebrow">Order ticket</p>
+      <h2 className="mb-5">Trade {stockSymbol}</h2>
+      <div className="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl mb-5">
+        {['buy', 'sell'].map((value) => (
+          <button
+            key={value}
+            className={`py-2 rounded-lg capitalize font-bold text-sm ${side === value ? (value === 'buy' ? 'bg-emerald-600 text-white' : 'bg-rose-500 text-white') : 'text-slate-500'}`}
+            onClick={() => {
+              setSide(value);
+              setSuccess('');
+            }}
+          >
+            {value}
+          </button>
+        ))}
       </div>
-
-      <form className="space-y-4" onSubmit={handleSubmit}>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-neutral-600 mb-1">Order Type</label>
-            <select
-              className="w-full p-2 border border-neutral-200 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              value={orderType}
-              onChange={(e) => setOrderType(e.target.value)}
-            >
-              <option value="market">Market</option>
-              <option value="limit">Limit</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-neutral-600 mb-1">Quantity</label>
+      <form onSubmit={submit} className="space-y-4">
+        <label className="field">
+          Order mode
+          <select value={mode} onChange={(e) => setMode(e.target.value)}>
+            <option value="limit">Limit order</option>
+            <option value="market">Protected market order</option>
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="field">
+            Shares
             <input
               type="number"
-              className="w-full p-2 border border-neutral-200 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder="Enter quantity"
+              min="1"
+              max="100000"
+              step="1"
+              required
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
-              required
             />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-neutral-600 mb-1">Price</label>
+          </label>
+          <label className="field">
+            Limit price (INR)
             <input
               type="number"
-              className="w-full p-2 border border-neutral-200 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-              placeholder={orderType === "market" ? "At market price" : "Enter price"}
-              disabled={orderType === "market"}
-              value={price}
+              min="0.01"
+              max="10000000"
+              step="0.01"
+              disabled={mode === 'market'}
+              required={mode === 'limit'}
+              value={mode === 'market' ? '' : price || String(currentPrice)}
               onChange={(e) => setPrice(e.target.value)}
-              required={orderType === "limit"}
+              placeholder="Market"
             />
+          </label>
+        </div>
+        <div className="bg-slate-50 rounded-xl p-4 space-y-3 text-sm">
+          <div className="flex justify-between">
+            <span className="muted">Estimated value</span>
+            <strong>{inr(estimated)}</strong>
           </div>
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium text-neutral-600 mb-1">Trigger Price (Optional)</label>
-          <input
-            type="number"
-            className="w-full p-2 border border-neutral-200 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-            placeholder="Optional"
-            value={triggerPrice}
-            onChange={(e) => setTriggerPrice(e.target.value)}
-          />
-        </div>
-
-        <div className="bg-neutral-50 p-4 rounded border border-neutral-200">
-          <h3 className="font-medium mb-2">Order Summary</h3>
-          <div className="space-y-2 text-sm">
-            <div className="flex justify-between">
-              <span>Estimated Value</span>
-              <span className="font-medium">{orderType === "limit" ? price * quantity : "Market price"}</span>
-            </div>
-            <div className="flex justify-between">
-              <span>Brokerage</span>
-              <span className="font-medium">₹0.00</span>
-            </div>
-            <div className="flex justify-between border-t border-neutral-200 pt-2 mt-2">
-              <span className="font-medium">Total</span>
-              <span className="font-medium">{orderType === "limit" ? price * quantity : "Market price"}</span>
-            </div>
+          <div className="flex justify-between">
+            <span className="muted">Reservation</span>
+            <strong>
+              {side === 'sell'
+                ? `${quantity} shares`
+                : inr(
+                    mode === 'market'
+                      ? (Math.ceil(currentPrice * 100 * 1.15) / 100) * Number(quantity)
+                      : estimated,
+                  )}
+            </strong>
           </div>
+          <p className="text-xs text-slate-400 leading-5">
+            {mode === 'market'
+              ? 'Market buys reserve a 15% buffer. They remain pending when no eligible counterparty exists or the protection cap is exceeded.'
+              : 'Executes at your limit or better when another trader matches. Cancel any unfilled quantity from Orders.'}
+          </p>
         </div>
-
-        {error && <div className="text-red-500 text-sm">{error}</div>}
-        {success && <div className="text-green-500 text-sm">{success}</div>}
-
-        <button
-          type="submit"
-          className="w-full py-3 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
-          disabled={loading}
-        >
-          {loading ? "Placing Order..." : `Place ${type === "buy" ? "Buy" : "Sell"} Order`}
-        </button>
+        {error && (
+          <div className="notice error" role="alert">
+            {error}
+          </div>
+        )}
+        {success && (
+          <div className="notice success" role="status">
+            {success}
+          </div>
+        )}
+        {getSession() ? (
+          <button className="btn w-full" disabled={busy}>
+            {busy ? 'Submitting…' : `Place ${side} order`}
+          </button>
+        ) : (
+          <Link to="/login" className="btn w-full">
+            Sign in to trade
+          </Link>
+        )}
       </form>
-    </div>
+      <Link to="/dashboard/orders" className="block text-center text-xs text-blue-600 mt-4">
+        View order activity →
+      </Link>
+    </section>
   );
-};
-
-export default Form;
+}

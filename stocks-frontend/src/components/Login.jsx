@@ -1,128 +1,74 @@
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useState } from "react";
-
-const Login = () => {
-  const location = useLocation();
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { api, saveSession } from '../services/api';
+export default function Login() {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({
-    email: "",
-    password: "",
-  });
-
-  const [error, setError] = useState("");
-  const isLoginPage = location.pathname === "/login";
-  const isSignupPage = location.pathname === "/signup";
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError("");
-
+  const location = useLocation();
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
     try {
-      const response = await fetch("http://localhost:8000/api/v1/user/login", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(formData),
-      });
-
-      const data = await response.json();
-      console.log(data);
-
-      if (response.ok) {
-        // Store token in localStorage
-        localStorage.setItem("token", data.user.token);
-        localStorage.setItem("user", JSON.stringify(data.user));
-
-        navigate("/"); // Redirect on success
-      } else {
-        setError(data.message || "Login failed");
-      }
+      const data = await api('/user/login', { method: 'POST', body: { email, password } });
+      saveSession(data.user);
+      navigate(location.state?.from || '/dashboard/portfolio', { replace: true });
     } catch (err) {
-      setError("Something went wrong. Please try again.", err);
+      setError(err.message);
+    } finally {
+      setBusy(false);
     }
-  };
+  }
   return (
-    <div className="w-[100vw] h-[100vh] bg-slate-100 flex">
-      <div className="bg-white w-[30%] mx-auto my-auto rounded-lg shadow-sm border border-slate-200">
-        <div className="flex flex-row cursor-pointer">
-          <div
-            className={`w-[50%] h-[60px] flex justify-center items-center border border-slate-200 rounded-tl-lg text-sm font-medium mb-1 ${
-              isLoginPage
-                ? "border-b-blue-500 text-blue-600"
-                : "text-neutral-600"
-            }`}
-          >
-            <Link to="/login">Login</Link>
-          </div>
-          <div
-            className={`w-[50%] h-[60px] flex justify-center items-center border border-slate-200 rounded-tr-lg text-sm font-medium mb-1 ${
-              isSignupPage
-                ? "border-b-blue-500 text-blue-600"
-                : "text-neutral-600"
-            }`}
-          >
-            <Link to="/signup">Signup</Link>
-          </div>
-        </div>
-        <div className="p-6">
-          {error && <p className="text-red-500 text-sm mb-2">{error}</p>}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-neutral-600 mb-1">
-                Email
-              </label>
-              <input
-                type="email"
-                name="email"
-                value={formData.email}
-                onChange={handleChange}
-                className="w-full p-2 border border-neutral-200 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Enter your email"
-                required
-              />
+    <div className="container">
+      <div className="card auth">
+        <p className="eyebrow">Welcome back</p>
+        <h1 className="!text-3xl">Your next move starts here.</h1>
+        <p className="muted mt-3 mb-7">Sign in to your trading workspace.</p>
+        <form onSubmit={submit} className="space-y-4">
+          <label className="field">
+            Email
+            <input
+              type="email"
+              autoComplete="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <label className="field">
+            Password
+            <input
+              type="password"
+              autoComplete="current-password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+          {error && (
+            <div role="alert" className="notice error">
+              {error}
             </div>
-            <div>
-              <label className="block text-sm font-medium text-neutral-600 mb-1">
-                Password
-              </label>
-              <input
-                type="password"
-                name="password"
-                value={formData.password}
-                onChange={handleChange}
-                className="w-full p-2 border border-neutral-200 rounded focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                placeholder="Enter your password"
-                required
-              />
-            </div>
-            <div className="flex items-center justify-between">
-              <label className="flex items-center">
-                <input
-                  type="checkbox"
-                  className="rounded border-neutral-300 text-blue-500 focus:ring-blue-500"
-                />
-                <span className="ml-2 text-sm text-neutral-600">
-                  Remember me
-                </span>
-              </label>
-              <Link className="text-sm text-blue-600 hover:text-blue-700">
-                Forgot password?
-              </Link>
-            </div>
-            <button
-              type="submit"
-              className="w-full py-2 bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors"
-            >
-              Login
-            </button>
-          </form>
+          )}
+          <button className="btn w-full" disabled={busy}>
+            {busy ? 'Signing in…' : 'Sign in'}
+          </button>
+        </form>
+        <p className="muted mt-6 text-center text-sm">
+          New here?{' '}
+          <Link to="/signup" className="text-blue-600 font-bold">
+            Create an account
+          </Link>
+        </p>
+        <div className="border-t mt-6 pt-5 text-xs muted leading-6">
+          For the seeded local demo, use <strong>buyer@tradepulse.demo</strong> or{' '}
+          <strong>seller@tradepulse.demo</strong> with the password configured during seeding.
         </div>
       </div>
     </div>
   );
-};
-
-export default Login;
+}
