@@ -46,12 +46,13 @@ test('market and limit orders can match at an eligible market price', () => {
         order('b', 'buy', null, {
           order_mode: 'market',
           reservation_price: 115,
+          arrival_sequence: 2,
         }),
-        order('s', 'sell', 99),
+        order('s', 'sell', 99, { arrival_sequence: 1 }),
       ],
       100,
     ).price,
-    10000,
+    9900,
   );
 });
 test('market buy protection caps stop unaffordable executions', () => {
@@ -61,8 +62,9 @@ test('market buy protection caps stop unaffordable executions', () => {
         order('b', 'buy', null, {
           order_mode: 'market',
           reservation_price: 115,
+          arrival_sequence: 2,
         }),
-        order('s', 'sell', null, { order_mode: 'market' }),
+        order('s', 'sell', 116, { arrival_sequence: 1 }),
       ],
       116,
     ),
@@ -140,4 +142,85 @@ test('paise arithmetic avoids fractional currency drift', () =>
 test('registration rejects passwords that exceed bcrypt UTF-8 byte limits', () => {
   assert.equal(signupSchema.shape.password.safeParse('😀'.repeat(20)).success, false);
   assert.equal(signupSchema.shape.password.safeParse('StrongPass123!').success, true);
+});
+test('tie timestamps use exchange sequence for price and FIFO', () => {
+  const first = order('z', 'sell', 100, { arrival_sequence: '1' });
+  const later = order('a', 'sell', 100, { arrival_sequence: '2' });
+  const match = findMatch([later, order('b', 'buy', 110, { arrival_sequence: '3' }), first]);
+  assert.equal(match.sell, first);
+  assert.equal(match.price, 10000);
+});
+test('protected market sell receives the best available bid', () => {
+  const m = order('s', 'sell', null, {
+    order_mode: 'market',
+    reservation_price: 85,
+    arrival_sequence: 3,
+  });
+  assert.equal(
+    findMatch([
+      order('a', 'buy', 90, { arrival_sequence: 1 }),
+      order('b', 'buy', 98, { arrival_sequence: 2 }),
+      m,
+    ]).price,
+    9800,
+  );
+});
+test('fractional cost allocation carries all residual paise to the last sale', () => {
+  const { allocation } = require('../domain/trading');
+  let h = updateHolding([], 'X', 1, 10000);
+  h = updateHolding(h, 'X', 2, 10001);
+  assert.equal(30300 - allocation(h[0], 3), 298);
+  const first = allocation(h[0], 1);
+  h = updateHolding(h, 'X', -1, 10100);
+  assert.equal(first + allocation(h[0], 2), 30002);
+});
+test('seeded partial-sale sequences conserve exact cost and shares', () => {
+  const { allocation } = require('../domain/trading');
+  let seed = 42;
+  function random(n) {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return 1 + (seed % n);
+  }
+  for (let trial = 0; trial < 1000; trial++) {
+    let cost = 0,
+      qty = 0,
+      h = [];
+    for (let i = 0; i < 10; i++) {
+      const n = random(30),
+        p = random(100000);
+      cost += n * p;
+      qty += n;
+      h = updateHolding(h, 'X', n, p);
+    }
+    while (qty) {
+      const n = random(qty);
+      cost -= allocation(h[0], n);
+      qty -= n;
+      h = updateHolding(h, 'X', -n, 0);
+      assert.equal(h[0]?.quantity ?? 0, qty);
+      assert.equal(h[0]?.total_cost_paise ?? 0, cost);
+    }
+    assert.equal(cost, 0);
+  }
+});
+test('a single FOK may cross the batch boundary but cannot partially settle', () => {
+  const { plan } = require('../domain/trading');
+  const asks = Array.from({ length: 101 }, (_, i) =>
+    order(String(i), 'sell', 99, { arrival_sequence: i, quantity: 1 }),
+  );
+  const b = order('b', 'buy', 100, { time_in_force: 'FOK', quantity: 101, arrival_sequence: 102 });
+  assert.equal(plan([...asks, b], paise).length, 101);
+  assert.equal(plan([...asks.slice(1), b], paise)[0].cancel, b);
+});
+test('a failing symbol cannot stop the remaining recovery batch', async () => {
+  const seen = [];
+  const { recover } = require('../services/recovery');
+  await recover(
+    { query: async () => [[{ symbol: 'broken' }, { symbol: 'healthy' }, { symbol: 'healthy' }]] },
+    async (symbol) => {
+      if (symbol === 'broken') throw Error('simulated failure');
+      seen.push(symbol);
+    },
+  );
+  assert.deepEqual(seen, ['healthy']);
 });

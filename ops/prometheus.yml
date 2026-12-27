@@ -1,0 +1,7 @@
+scrape_configs:
+  - job_name: tradepulse
+    scrape_interval: 15s
+    authorization:
+      credentials_file: /run/secrets/tradepulse_metrics
+    static_configs:
+      - targets: ['localhost:8000']

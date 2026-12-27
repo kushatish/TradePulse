@@ -31,6 +31,16 @@ export default function Header() {
         </nav>
         <span className="tag hidden md:inline ml-auto">PAPER TRADING</span>
         <div className="flex items-center gap-3 sm:ml-auto md:ml-0">
+          <button
+            type="button"
+            className="tag"
+            onClick={() => {
+              const dark = document.documentElement.classList.toggle('night');
+              localStorage.setItem('tp-theme', dark ? 'night' : 'day');
+            }}
+          >
+            Toggle theme
+          </button>
           {session ? (
             <>
               <Link to="/profile" className="text-sm flex gap-2 items-center">

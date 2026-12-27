@@ -8,7 +8,7 @@ flowchart LR
   API -->|transaction: reserve + create order| DB[(PostgreSQL)]
   API -->|best-effort wakeup| Q[Redis / BullMQ]
   Q --> W[Matching worker]
-  W -->|3-second recovery sweep| DB
+  W -->|Claim due outbox work| DB
   W -->|symbol lock + atomic settlement| DB
   W -->|after commit| R[Redis quote channel]
   R --> SSE[SSE endpoint]
@@ -18,20 +18,20 @@ flowchart LR
 
 ## Source of truth and recovery
 
-Orders live in PostgreSQL. Redis carries wakeups and quotes; neither a Redis list nor a queue job determines the financial record. If enqueue fails after order acceptance, the worker queries all active symbols every three seconds and resumes their books. Worker batches execute at most 100 fills per symbol transaction. Failures roll back the batch and BullMQ retries with exponential backoff; the sweep also retries active books.
+The worker checks durable outbox requests every second alongside BullMQ wakeups. The 100-action budget can be exceeded to complete a single immediate order atomically. See the [engine guide](ENGINE.md).
 
 Quote fan-out happens after commit. Quotes can be missed during a Redis outage or reconnect. Clients periodically reread prices and executions from PostgreSQL; quote delivery is not exactly once. At scale, an outbox and shared subscriptions would improve event durability/fan-out efficiency.
 
 ## Reservations and settlement invariants
 
-`balance` is available cash. `reserved_balance` is cash backing unfilled buys. A limit buy reserves `limit × quantity`; a market buy reserves current price plus a 15% buffer. The reservation price is a protection cap. Orders outside that cap remain pending until the price is eligible or the user cancels.
+`balance` is available cash. `reserved_balance` is cash backing unfilled buys. A limit buy reserves `limit × quantity`; a market buy reserves current price plus a 15% buffer. The reservation price is a protection cap. Unfilled market quantities expire.
 
 Sell placement checks owned shares minus unfilled active sell quantities. It leaves ownership unchanged. Cancellation releases the remaining reservation. Ownership only changes on executed fills.
 
 Every fill runs inside one PostgreSQL transaction:
 
 1. Acquire a transaction-scoped advisory lock for the symbol.
-2. Read/lock active orders and stock data.
+2. Lock stock data and read active orders under the symbol advisory lock.
 3. Select the best compatible buy/sell pair, skipping the same user's orders.
 4. Lock all users in the batch in sorted UUID order, then their wallets in that same order; reuse those locks for every fill. Funding also locks user before wallet.
 5. Release the buyer's reservation for the executed quantity, refund any price improvement, and credit the seller.
@@ -45,9 +45,9 @@ Database checks enforce nonnegative wallets/reservations, bounded filled quantit
 
 ## Matching policy
 
-Market orders receive priority over limit orders; compatible limit orders sort by best price, then creation time, then UUID as a deterministic tie-break. Self trades are skipped. Two crossing limits execute at the earlier order's price. A market/limit pair uses the current simulated market price only if it meets the limit and the buyer's reservation cap. Two market orders use that price. Market orders are persistent protected orders, not exchange-style immediate-or-cancel orders.
+Price-level heaps and FIFO queues track resting limits. A database sequence determines arrival priority. Self trades are skipped. Incoming orders execute at eligible resting prices. Market orders use IOC or FOK and cannot rest.
 
-The book is intentionally simple and in-memory per matching batch. Reading all active orders and scanning candidate pairs is suitable for the demo, but not a high-frequency exchange. PostgreSQL lock contention and book size are the main scaling limits. A future design would partition matching by symbol and maintain dedicated book structures while preserving durable settlement.
+The planner reconstructs an active book once per batch. It updates individual price levels between fills. Symbol serialization, loading the full book and settlement writes still limit throughput.
 
 ## Payment idempotency
 
@@ -71,4 +71,4 @@ The upgrade intentionally refuses to reinterpret an existing legacy `Orders` tab
 
 `/health/live` checks the process; `/health/ready` checks PostgreSQL and Redis. Request logs include ID, route, status and latency. The worker closes gracefully. Docker runs API/worker separately and keeps PostgreSQL/Redis data in volumes.
 
-Remaining production work includes shared rate-limit storage, per-user SSE limits/shared Redis subscriptions, stronger auth, detailed audit/ledger tables, incremental schema migrations, exchange calendars, time-in-force policies, durable event delivery, and load/chaos testing. Database constraints do not replace a complete double-entry ledger. Daily stock-stat boundaries currently use UTC.
+Further work includes distributed rate limiting, shared quote subscriptions, exchange calendars and sustained load testing. Daily boundaries use UTC.

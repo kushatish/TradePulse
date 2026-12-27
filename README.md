@@ -109,7 +109,7 @@ The API validates the order, checks available cash or shares, and saves the rese
 
 The worker locks the stock's order book, finds a compatible pair, and settles the trade in a database transaction. That transaction updates both wallets, both users' holdings, the orders, and the execution record. If any step fails, the changes roll back together.
 
-PostgreSQL is the source of truth. Redis carries jobs and quote updates, but losing a queue notification does not lose the order: the worker checks active books every three seconds. After settlement commits, the new quote is published to connected browsers over SSE. Periodic database refreshes recover prices after missed stream events.
+PostgreSQL is the source of truth. Redis carries jobs and quote updates, but losing a queue notification does not lose the order: the worker claims outstanding PostgreSQL outbox requests every second. After settlement commits, the new quote is published to connected browsers over SSE. Periodic database refreshes recover prices after missed stream events.
 
 Some details that matter:
 
@@ -141,7 +141,7 @@ npm run lint
 npm run build
 ```
 
-There are **44 automated tests**: 15 domain tests, 3 PAN adapter contract tests, 22 PostgreSQL/HTTP integration tests, and 4 frontend quote-recovery tests. They cover cases such as concurrent reservations, partial fills, duplicate submissions, settlement rollback, repeated payment events, and stale quotes after reconnection.
+There are **56 automated tests**: 21 domain and recovery tests, 3 PAN adapter contract tests, 28 PostgreSQL/HTTP integration tests, and 4 frontend quote-recovery tests. They cover cases such as concurrent reservations, partial fills, duplicate submissions, settlement rollback, repeated payment events, and stale quotes after reconnection.
 
 Integration tests start a disposable embedded PostgreSQL database. You can instead set `TEST_DATABASE_URL` to a test database whose name ends in `_test`. Its test tables will be reset. Those tests isolate queue delivery; the following smoke test checks the actual API, worker, Redis, database, and SSE path together.
 
@@ -185,6 +185,6 @@ compose.yaml    Local demo services
 
 This is an educational trading simulation. It does not provide real exchange connectivity, verified KYC, or real-money custody. Matching currently reads an active book into memory and serializes work per stock, which keeps the design understandable but limits throughput.
 
-The next areas to improve are a full financial ledger, durable event delivery, stronger session management, and larger workload tests. The included benchmark measures the stock-list HTTP endpoint, not exchange throughput.
+[Engine guide](docs/ENGINE.md) covers the migration, stop limits, IOC/FOK orders, balanced cash journal, reconciliation, monitoring, and measured planning times. End-to-end saturation capacity remains unmeasured.
 
 Docker is not installed on the local verification host, so the Compose stack has not been run there. The equivalent services and system smoke test were run separately. Stripe was tested with signed synthetic events, and the PAN adapter with mocked transport; external account calls and public deployment remain unverified.

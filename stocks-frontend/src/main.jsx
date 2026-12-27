@@ -7,3 +7,4 @@ ReactDOM.createRoot(document.getElementById('root')).render(
     <App />
   </BrowserRouter>,
 );
+document.documentElement.classList.toggle('night', localStorage.getItem('tp-theme') === 'night');
