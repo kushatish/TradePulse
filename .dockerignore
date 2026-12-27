@@ -1,0 +1,11 @@
+*
+!stocks-backend/
+!stocks-frontend/
+**/node_modules
+**/.env*
+**/*.env
+**/*.log
+**/dist
+**/tests
+**/*.pem
+**/*.key

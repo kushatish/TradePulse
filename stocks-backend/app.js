@@ -86,6 +86,15 @@ app.use('/api/v1/user', require('./routes/userRoutes'));
 app.use('/api/v1/stock', require('./routes/stockRouter'));
 app.use('/api/v1/order', require('./routes/orderRouter'));
 app.use('/api/v1/payment', require('./routes/paymentRouter'));
+if (process.env.SERVE_WEB === 'true') {
+  const path = require('node:path');
+  const root = path.join(__dirname, 'web');
+  app.use(express.static(root));
+  app.get(/^\/(?!api(?:\/|$)|health(?:\/|$)|assets(?:\/|$)).*/, (req, res, next) => {
+    if (!req.accepts('html')) return next();
+    res.sendFile(path.join(root, 'index.html'));
+  });
+}
 app.use((req, res, next) => next(new AppError('Route not found', 404)));
 app.use((err, req, res, next) => {
   if (res.headersSent) return next(err);
