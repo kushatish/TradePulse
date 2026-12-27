@@ -42,6 +42,7 @@ before(
         password: 'test-password',
         port,
         persistent: false,
+        postgresFlags: ['-c', 'unix_socket_directories='],
         onLog: () => {},
         onError: () => {},
       });
@@ -219,16 +220,17 @@ test('settlement failure rolls back executions, balances, fills, and holdings', 
   assert.equal((await b.reload()).filled_quantity, 0);
   assert.equal(Number((await wallet(seller.id)).balance), 0);
   assert.deepEqual((await buyer.reload()).owned_stocks, []);
+  assert.equal((await db.sequelize.query('SELECT * FROM matching_outbox'))[0].length, 2);
   await trading.matchSymbol('NOVA');
   assert.equal(await db.Transaction.count(), 1);
 });
 test('market orders reserve a price buffer and settle against eligible limits', async () => {
   const { buyer, seller } = await fixture();
+  await trading.placeOrder(seller.id, input('sell', 10, 99), 'market-sell-001');
   await trading.placeOrder(buyer.id, input('buy', 10, 100, 'market'), 'market-buy-001');
   assert.equal(Number((await wallet(buyer.id)).reserved_balance), 1150);
-  await trading.placeOrder(seller.id, input('sell', 10, 99), 'market-sell-001');
   await trading.matchSymbol('NOVA');
-  assert.equal(Number((await wallet(buyer.id)).balance), 9000);
+  assert.equal(Number((await wallet(buyer.id)).balance), 9010);
 });
 test('duplicate signed-checkout delivery only credits the wallet once', async () => {
   const { buyer } = await fixture();
@@ -608,4 +610,98 @@ test('checkout fails clearly without configuration and refuses live Stripe crede
   } finally {
     delete process.env.STRIPE_SECRET_KEY;
   }
+});
+test('FOK cancels without a partial fill and IOC releases its unused cash', async () => {
+  const { buyer, seller } = await fixture();
+  await trading.placeOrder(seller.id, input('sell', 3, 102), 'ask-liquidity');
+  const fok = await trading.placeOrder(
+    buyer.id,
+    { ...input('buy', 5, 105), time_in_force: 'FOK' },
+    'fok-no-fill',
+  );
+  const ioc = await trading.placeOrder(buyer.id, input('buy', 5, 100, 'market'), 'ioc-fill');
+  await trading.matchSymbol('NOVA');
+  assert.equal((await fok.reload()).filled_quantity, 0);
+  assert.equal(fok.status, 'cancelled');
+  assert.equal((await ioc.reload()).filled_quantity, 3);
+  assert.equal(ioc.status, 'cancelled');
+  assert.equal(Number((await wallet(buyer.id)).balance), 9694);
+  assert.deepEqual(await require('../scripts/reconcile')(db.sequelize), []);
+  await assert.rejects(db.sequelize.query('DELETE FROM journal'), /compensating/);
+});
+test('a missed notification recovers from the outbox exactly once', async () => {
+  const { buyer, seller } = await fixture();
+  await trading.placeOrder(seller.id, input('sell'), 'recovery-sell');
+  await trading.placeOrder(buyer.id, input('buy'), 'recovery-buy');
+  const { recover } = require('../services/recovery');
+  await Promise.all([
+    recover(db.sequelize, trading.matchSymbol),
+    recover(db.sequelize, trading.matchSymbol),
+  ]);
+  assert.equal(await db.Transaction.count(), 1);
+  assert.deepEqual((await db.sequelize.query('SELECT * FROM matching_outbox'))[0], []);
+});
+test('cancel and match serialize and leave no outstanding buy reservation', async () => {
+  const { buyer, seller } = await fixture();
+  const o = await trading.placeOrder(buyer.id, input('buy'), 'race-buy');
+  await trading.placeOrder(seller.id, input('sell'), 'race-sell');
+  const [cancel, match] = await Promise.allSettled([
+    trading.cancelOrder(buyer.id, o.order_id),
+    trading.matchSymbol('NOVA'),
+  ]);
+  assert.equal(match.status, 'fulfilled');
+  assert.equal(
+    (await o.reload()).status,
+    cancel.status === 'fulfilled' ? 'cancelled' : 'completed',
+  );
+  assert.equal(Number((await wallet(buyer.id)).reserved_balance), 0);
+  assert.deepEqual(await require('../scripts/reconcile')(db.sequelize), []);
+});
+test('sell stop limits stay dormant until the trigger price is reached', async () => {
+  const { buyer, seller } = await fixture();
+  const stop = await trading.placeOrder(
+    seller.id,
+    { ...input('sell', 2, 90), stop_price: 95 },
+    'stop-seller',
+  );
+  await trading.placeOrder(buyer.id, input('buy', 2, 94), 'stop-buyer');
+  await trading.matchSymbol('NOVA');
+  assert.equal(await db.Transaction.count(), 0);
+  await db.Stock.update({ current_price: 95 }, { where: { stock_symbol: 'NOVA' } });
+  await trading.matchSymbol('NOVA');
+  assert.equal((await stop.reload()).status, 'completed');
+});
+test('operational metrics are opt-in, authenticated and omit user data', async () => {
+  const old = process.env.METRICS_TOKEN;
+  try {
+    delete process.env.METRICS_TOKEN;
+    await request(app).get('/metrics').expect(404);
+    process.env.METRICS_TOKEN = 'test-only-monitoring-credential-0000';
+    await request(app).get('/metrics').expect(403);
+    const result = await request(app)
+      .get('/metrics')
+      .set('Authorization', 'Bearer ' + process.env.METRICS_TOKEN)
+      .expect(200);
+    assert.match(result.text, /tradepulse_outstanding [0-9]+/);
+  } finally {
+    if (old === undefined) delete process.env.METRICS_TOKEN;
+    else process.env.METRICS_TOKEN = old;
+  }
+});
+test('101 fills resume in a second transaction and reset UTC daily volume', async () => {
+  const { buyer, seller } = await fixture();
+  await db.Stock.update(
+    { volume: 999, stats_date: '2001-01-01' },
+    { where: { stock_symbol: 'NOVA' } },
+  );
+  await seller.update({ owned_stocks: [{ symbol: 'NOVA', quantity: 101, average_cost: '80.00' }] });
+  await trading.placeOrder(seller.id, input('sell', 101, 90), 'many-sell');
+  for (let i = 0; i < 101; i++)
+    await trading.placeOrder(buyer.id, input('buy', 1, 90), 'many-buy-' + i);
+  assert.equal(await trading.matchSymbol('NOVA'), 100);
+  assert.equal((await db.sequelize.query('SELECT * FROM matching_outbox'))[0].length, 1);
+  await require('../services/recovery').recover(db.sequelize, trading.matchSymbol);
+  assert.equal(await db.Transaction.count(), 101);
+  assert.equal(Number((await db.Stock.findOne()).volume), 101);
+  assert.deepEqual(await require('../scripts/reconcile')(db.sequelize), []);
 });

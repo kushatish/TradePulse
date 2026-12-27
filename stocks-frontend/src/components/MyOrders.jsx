@@ -90,7 +90,12 @@ export default function MyOrders() {
                       <span className={`tag ${o.order_type}`}>{o.order_type.toUpperCase()}</span>
                     </td>
                     <td className="capitalize">
-                      {o.order_mode}
+                      {o.order_mode} · {o.time_in_force}
+                      {o.stop_price && (
+                        <small className="block">
+                          {o.activated_at ? 'Triggered' : 'Stop'} {inr(o.stop_price)}
+                        </small>
+                      )}
                       <div className="muted text-xs">
                         {o.price ? inr(o.price) : 'Protected market'}
                       </div>

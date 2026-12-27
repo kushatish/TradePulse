@@ -1,0 +1,32 @@
+require('dotenv').config({ path: process.env.ENV_FILE || './config.env' });
+async function reconcile(sequelize) {
+  const [errors] = await sequelize.query(`
+ WITH totals AS (SELECT user_id,sum(available) a,sum(reserved) r FROM journal GROUP BY user_id),
+ buys AS (SELECT "user" uid,sum(reserved_value) amount FROM "Orders" WHERE order_type='buy' AND status IN ('pending','partially_filled') GROUP BY "user"),
+ sells AS (SELECT "user" uid,stock_symbol symbol,sum(quantity-filled_quantity) qty FROM "Orders" WHERE order_type='sell' AND status IN ('pending','partially_filled') GROUP BY "user",stock_symbol),
+ fills AS (SELECT order_id,sum(quantity) qty,sum(total_value) cost FROM (
+ SELECT buy_order_id order_id,quantity,total_value FROM "Transactions" UNION ALL
+ SELECT sell_order_id,quantity,total_value FROM "Transactions") x GROUP BY order_id)
+ SELECT 'cash' problem,w.user_id::text ref FROM "DematAccounts" w LEFT JOIN totals USING(user_id)
+ LEFT JOIN buys b ON b.uid=w.user_id
+ WHERE w.balance*100<>coalesce(a,0) OR w.reserved_balance*100<>coalesce(r,0) OR w.reserved_balance<>coalesce(b.amount,0)
+ UNION ALL SELECT 'shares',uid::text FROM sells s LEFT JOIN holdings h ON s.uid=h.user_id AND s.symbol=h.symbol WHERE s.qty>coalesce(h.quantity,0)
+ UNION ALL SELECT 'execution',o.order_id::text FROM "Orders" o LEFT JOIN fills f USING(order_id)
+ WHERE o.filled_quantity<>coalesce(f.qty,0) OR o.total_value<>coalesce(f.cost,0)
+ UNION ALL SELECT 'clearing',event_tx::text FROM journal GROUP BY event_tx HAVING count(DISTINCT user_id)>1 AND sum(clearing)<>0`);
+  return errors;
+}
+if (require.main === module) {
+  const { sequelize } = require('../services/db');
+  reconcile(sequelize)
+    .then((errors) => {
+      console.log(JSON.stringify({ errors }));
+      if (errors.length) process.exitCode = 1;
+    })
+    .catch((e) => {
+      console.error(e.message);
+      process.exitCode = 1;
+    })
+    .finally(() => sequelize.close());
+}
+module.exports = reconcile;

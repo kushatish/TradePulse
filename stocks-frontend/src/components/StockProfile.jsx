@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import useResource from '../hooks/useResource';
 import { API_BASE, inr, percent } from '../services/api';
 import Feedback from './Feedback';
-import StockChart from './StockChart';
+import TradeReplay from './TradeReplay';
 import Form from './Form';
 import { latestQuote } from '../services/quotes';
 export default function StockProfile() {
@@ -80,7 +80,7 @@ export default function StockProfile() {
                 <p className="eyebrow">Execution history · latest 100 trades</p>
                 <Feedback loading={history.loading} error={history.error} retry={history.refresh} />
                 {chart.length ? (
-                  <StockChart chartData={chart} />
+                  <TradeReplay key={stockSymbol} data={chart} />
                 ) : (
                   !history.loading && (
                     <div className="empty">The chart begins with the first settled trade.</div>

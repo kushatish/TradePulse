@@ -3,7 +3,10 @@ const db = require('../services/db');
 const catchAsync = require('../utils/catchasync');
 const { paise, remaining } = require('../domain/trading');
 async function holdings(userId) {
-  const user = await db.User.findByPk(userId);
+  const [positions] = await db.sequelize.query(
+    'SELECT symbol, quantity, total_cost_paise, round(total_cost_paise::numeric/quantity/100,2) AS average_cost FROM holdings WHERE user_id=:userId ORDER BY symbol',
+    { replacements: { userId } },
+  );
   const stocks = await db.Stock.findAll();
   const sells = await db.Order.findAll({
     where: {
@@ -12,14 +15,14 @@ async function holdings(userId) {
       status: { [Op.in]: ['pending', 'partially_filled'] },
     },
   });
-  return (user.owned_stocks || []).map((holding) => {
+  return positions.map((holding) => {
     const stock = stocks.find((s) => s.stock_symbol === holding.symbol);
     const currentPrice = Number(stock?.current_price || 0);
     const purchasePrice = Number(holding.average_cost || 0);
     const reservedQuantity = sells
       .filter((o) => o.stock_symbol === holding.symbol)
       .reduce((sum, o) => sum + remaining(o), 0);
-    const investment = paise(purchasePrice) * holding.quantity;
+    const investment = Number(holding.total_cost_paise);
     const value = paise(currentPrice) * holding.quantity;
     return {
       stockSymbol: holding.symbol,

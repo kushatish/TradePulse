@@ -32,6 +32,28 @@ export default function Portfolio() {
           ))}
         </div>
       )}
+      {s?.totalPortfolioValue > 0 && holdings.data?.length > 0 && (
+        <section className="card">
+          <h2>Portfolio allocation</h2>
+          {holdings.data.map((h) => {
+            const weight = (h.totalValue / s.totalPortfolioValue) * 100;
+            return (
+              <div key={h.stockSymbol} className="mt-3">
+                <div className="flex justify-between text-sm">
+                  <span>{h.stockSymbol}</span>
+                  <span>{weight.toFixed(1)}%</span>
+                </div>
+                <div className="rounded bg-slate-100 mt-1">
+                  <div
+                    className="h-2 bg-blue-600 rounded"
+                    style={{ width: Math.min(100, weight) + '%' }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
       <section className="card">
         <h2 className="mb-5">Your holdings</h2>
         <Feedback loading={holdings.loading} error={holdings.error} retry={holdings.refresh} />

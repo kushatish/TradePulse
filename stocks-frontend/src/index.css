@@ -261,3 +261,44 @@ tr:last-child td {
     padding: 14px 10px;
   }
 }
+:root.night {
+  color-scheme: dark;
+  background: #0c1424;
+  color: #e7efff;
+}
+.night
+  :is(
+    .card,
+    header,
+    nav,
+    .bg-white,
+    input,
+    select,
+    textarea,
+    table,
+    th,
+    td,
+    .tabs,
+    .tabs .active,
+    .recharts-default-tooltip
+  ) {
+  background: #15233b !important;
+  color: #e7efff !important;
+  border-color: #334661 !important;
+}
+.night :is(.muted, .eyebrow, .text-slate-500, .text-slate-400, th) {
+  color: #b2c4de !important;
+}
+.night :is(.bg-slate-100, .bg-slate-50, .tag, .empty) {
+  background: #243450;
+  color: #d9e6ff;
+}
+.night :is(.text-blue-600, .brand) {
+  color: #8eb5ff;
+}
+.night .positive {
+  color: #46dcb0;
+}
+.night .negative {
+  color: #ff8899;
+}

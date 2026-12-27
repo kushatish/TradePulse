@@ -17,9 +17,15 @@ const orderSchema = z
     quantity: z.number().int().min(1).max(100000),
     order_type: z.enum(['buy', 'sell']),
     order_mode: z.enum(['market', 'limit']),
+    time_in_force: z.enum(['IOC', 'FOK', 'GTC']).optional(),
+    stop_price: money.nullish(),
     price: money.nullish(),
   })
   .superRefine((v, ctx) => {
+    if (v.order_mode === 'market' && v.time_in_force === 'GTC')
+      ctx.addIssue({ code: 'custom', message: 'Market orders require IOC or FOK' });
+    if (v.stop_price && (v.order_type !== 'sell' || v.order_mode !== 'limit'))
+      ctx.addIssue({ code: 'custom', message: 'Only sell stop-limit orders supported' });
     if (v.order_mode === 'limit' && !v.price)
       ctx.addIssue({
         code: 'custom',

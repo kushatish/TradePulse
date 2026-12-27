@@ -5,6 +5,8 @@ export default function Form({ stockSymbol, currentPrice, onPlaced }) {
   const [side, setSide] = useState('buy');
   const [mode, setMode] = useState('limit');
   const [quantity, setQuantity] = useState('1');
+  const [tif, setTif] = useState('GTC');
+  const [stop, setStop] = useState('');
   const [price, setPrice] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -20,6 +22,8 @@ export default function Form({ stockSymbol, currentPrice, onPlaced }) {
       quantity: Number(quantity),
       order_type: side,
       order_mode: mode,
+      time_in_force: tif,
+      stop_price: side === 'sell' && mode === 'limit' && stop ? Number(stop) : null,
       price: mode === 'limit' ? Number(price || currentPrice) : null,
     };
     const signature = JSON.stringify(body);
@@ -59,11 +63,39 @@ export default function Form({ stockSymbol, currentPrice, onPlaced }) {
       <form onSubmit={submit} className="space-y-4">
         <label className="field">
           Order mode
-          <select value={mode} onChange={(e) => setMode(e.target.value)}>
+          <select
+            value={mode}
+            onChange={(e) => {
+              setMode(e.target.value);
+              setTif(e.target.value === 'market' ? 'IOC' : 'GTC');
+            }}
+          >
             <option value="limit">Limit order</option>
             <option value="market">Protected market order</option>
           </select>
         </label>
+        <label className="field">
+          Time in force
+          <select value={tif} onChange={(e) => setTif(e.target.value)}>
+            {mode === 'limit' && <option value="GTC">Good until cancelled</option>}
+            <option value="IOC">Immediate or cancel</option>
+            <option value="FOK">Fill or kill</option>
+          </select>
+        </label>
+        {side === 'sell' && mode === 'limit' && (
+          <label className="field">
+            Stop trigger (optional, INR)
+            <input
+              type="number"
+              step="0.01"
+              min="0.01"
+              max="10000000"
+              value={stop}
+              onChange={(e) => setStop(e.target.value)}
+              placeholder="Activate at or below this price"
+            />
+          </label>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <label className="field">
             Shares
@@ -110,9 +142,16 @@ export default function Form({ stockSymbol, currentPrice, onPlaced }) {
             </strong>
           </div>
           <p className="text-xs text-slate-400 leading-5">
+            {tif === 'FOK'
+              ? 'Fill every share immediately or cancel the entire order.'
+              : tif === 'IOC'
+                ? 'Fill available shares immediately and cancel the remainder.'
+                : 'Remaining shares stay open until cancelled or filled.'}
+          </p>
+          <p className="text-xs text-slate-400 leading-5">
             {mode === 'market'
-              ? 'Market buys reserve a 15% buffer. They remain pending when no eligible counterparty exists or the protection cap is exceeded.'
-              : 'Executes at your limit or better when another trader matches. Cancel any unfilled quantity from Orders.'}
+              ? 'Market orders have 15% price protection in either direction. Any unfilled quantity expires.'
+              : 'A stop activates a sell limit at or below the trigger. Execution is not guaranteed.'}
           </p>
         </div>
         {error && (

@@ -89,6 +89,7 @@ exports.getOrderBook = catchAsync(async (req, res) => {
     where: {
       stock_symbol: stockSymbol,
       order_mode: 'limit',
+      [Op.or]: [{ stop_price: null }, { activated_at: { [Op.ne]: null } }],
       status: { [Op.in]: ['pending', 'partially_filled'] },
     },
     attributes: ['price', 'quantity', 'filled_quantity', 'order_type'],

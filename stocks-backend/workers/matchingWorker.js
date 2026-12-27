@@ -1,9 +1,9 @@
 require('dotenv').config({ path: process.env.ENV_FILE || './config.env' });
 const { Worker } = require('bullmq');
-const { Op } = require('sequelize');
+const { recover } = require('../services/recovery');
 const db = require('../services/db');
 const redis = require('../services/redis');
-const { matchSymbol, active } = require('../services/tradingService');
+const { matchSymbol } = require('../services/tradingService');
 let worker;
 let timer;
 let sweeping = false;
@@ -11,12 +11,7 @@ async function sweep() {
   if (sweeping) return;
   sweeping = true;
   try {
-    const rows = await db.Order.findAll({
-      attributes: ['stock_symbol'],
-      group: ['stock_symbol'],
-      where: { status: { [Op.in]: active } },
-    });
-    for (const row of rows) await matchSymbol(row.stock_symbol);
+    await recover(db.sequelize, matchSymbol);
   } catch (err) {
     console.error(JSON.stringify({ event: 'recovery_sweep_failed', message: err.message }));
   } finally {
@@ -38,7 +33,7 @@ async function main() {
       }),
     ),
   );
-  timer = setInterval(sweep, 3000);
+  timer = setInterval(sweep, 1000);
   await sweep();
   console.log(JSON.stringify({ event: 'matching_worker_ready' }));
 }

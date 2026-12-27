@@ -33,6 +33,7 @@ app.use((req, res, next) => {
   );
   next();
 });
+app.get('/metrics', require('./utils/catchasync')(require('./controllers/metrics')));
 app.get('/health/live', (req, res) => res.json({ status: 'ok', service: 'tradepulse-api' }));
 app.get('/health/ready', async (req, res) => {
   let deadline;

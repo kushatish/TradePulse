@@ -55,3 +55,5 @@ data: {"stock":"NOVA","price":1262.5,"day_high":1262.5,"day_low":1250,"timestamp
 ```
 
 SSE is public market data; it contains no account IDs. Browser clients reconnect automatically and periodically refresh authoritative snapshots. Historical points use ISO timestamps.
+
+Order placement accepts optional `time_in_force` (GTC, IOC, FOK) and `stop_price` (positive INR amount on sell limits). Limits default to GTC. Market orders default to IOC and reject GTC. Both fields participate in idempotency. See [execution rules](ENGINE.md).

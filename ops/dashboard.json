@@ -1,0 +1,163 @@
+{
+  "title": "TradePulse settlement",
+  "schemaVersion": 39,
+  "refresh": "15s",
+  "templating": {
+    "list": [
+      {
+        "type": "datasource",
+        "name": "source",
+        "query": "prometheus"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Outstanding",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "$source"
+      },
+      "targets": [
+        {
+          "expr": "tradepulse_outstanding",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Retrying",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "$source"
+      },
+      "targets": [
+        {
+          "expr": "tradepulse_retrying",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Oldest Seconds",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "$source"
+      },
+      "targets": [
+        {
+          "expr": "tradepulse_oldest_seconds",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Fills Minute",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "$source"
+      },
+      "targets": [
+        {
+          "expr": "tradepulse_fills_minute",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Orders Minute",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "$source"
+      },
+      "targets": [
+        {
+          "expr": "tradepulse_orders_minute",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Lock Waiters",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "$source"
+      },
+      "targets": [
+        {
+          "expr": "tradepulse_lock_waiters",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 7
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Api Rss Bytes",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "$source"
+      },
+      "targets": [
+        {
+          "expr": "tradepulse_api_rss_bytes",
+          "refId": "A"
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 21,
+        "w": 12,
+        "h": 7
+      }
+    }
+  ]
+}
