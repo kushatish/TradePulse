@@ -31,6 +31,16 @@ jobs:
       - run: npm run test:integration
         env:
           TEST_DATABASE_URL: postgres://postgres:test-password@localhost:5432/tradepulse_test
+      - name: Restore PostgreSQL snapshot into an isolated database and verify settlement
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          DATABASE_URL: postgres://postgres:test-password@localhost:5432/restore_test
+        run: |
+          docker exec "$PG_CONTAINER" createdb -U postgres restore_test
+          docker exec "$PG_CONTAINER" pg_dump -Fc -U postgres tradepulse_test > "$RUNNER_TEMP/exchange.dump"
+          docker exec -i "$PG_CONTAINER" pg_restore --exit-on-error -U postgres -d restore_test < "$RUNNER_TEMP/exchange.dump"
+          docker exec "$PG_CONTAINER" psql -U postgres -d restore_test -Atc 'SELECT count(*) FROM "Transactions"' | grep -Eq '^[1-9][0-9]*$'
+          node scripts/reconcile.js
   system-smoke:
     runs-on: ubuntu-latest
     services:
@@ -101,6 +111,7 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run lint
+      - run: npm run typecheck
       - run: npm run build
 
   docker-demo:

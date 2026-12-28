@@ -11,5 +11,17 @@ it('offers a retry on an unavailable quote', () => {
 });
 it('charges brokerage on both legs without trading on the signal tick', () => {
   const ticks = [1, 2, 3, 4, 5, 100, 110].map((price) => ({ price }));
-  expect(replay(ticks, 10)).toEqual({ profit: 9.79, trades: 1 });
+  expect(replay(ticks, 10)).toMatchObject({ profit: 9.79, trades: 1 });
+});
+it('reports losses, benchmark and drawdown including exit costs', () => {
+  const ticks = [1, 2, 3, 4, 5, 100, 90].map((price) => ({ price }));
+  expect(replay(ticks, 0, 5, 10)).toMatchObject({
+    profit: -10.19,
+    drawdown: 10.19,
+    benchmark: -10.19,
+    wins: 0,
+  });
+  expect(replay(ticks, 0, 5, 0, true).trades).toBe(0);
+  expect(replay(ticks, 0, 10).benchmark).toBeNull();
+  expect(() => replay(ticks, -1)).toThrow();
 });

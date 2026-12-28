@@ -22,7 +22,10 @@ export default function TradeReplay({ data }) {
   const [minutes, setMinutes] = useState(1),
     [fee, setFee] = useState(5);
   const bars = candles(points, minutes * 60000);
-  const result = replay(points, fee);
+  const [period, setPeriod] = useState(5);
+  const [slip, setSlip] = useState(5);
+  const [reverse, setReverse] = useState(false);
+  const result = replay(points, fee, period, slip, reverse);
   const min = Math.min(...bars.map((b) => b.low));
   const max = Math.max(...bars.map((b) => b.high));
   const y = (p) => (max === min ? 125 : 230 - (210 * (p - min)) / (max - min));
@@ -54,24 +57,67 @@ export default function TradeReplay({ data }) {
         ))}
       </div>
       <details className="my-3 text-sm">
-        <summary>Backtest · 5-trade moving average</summary>
+        <summary>Backtest · {period}-trade moving average</summary>
         <p className="muted">
-          Buy one share on the next trade after a close above the average. Exit below or at the
-          average, or at the end. Uses displayed executions only. No slippage model.
+          Buy one share on the next trade after a close {reverse ? 'below' : 'above'} the average.
+          Exit when the signal reverses or meets the average, or at the end. Uses displayed
+          executions only. Each fill includes the selected costs.
         </p>
-        <label>
-          Simulated brokerage per side{' '}
-          <select value={fee} onChange={(e) => setFee(Number(e.target.value))}>
-            {[0, 5, 10, 20].map((f) => (
-              <option value={f} key={f}>
-                {f} bps
-              </option>
-            ))}
-          </select>
-        </label>
-        <p>
-          {result.trades} round trips · net {inr(result.profit)}
-        </p>
+        <div className="grid gap-3 my-3 sm:grid-cols-2">
+          <label>
+            Strategy{' '}
+            <select value={Number(reverse)} onChange={(e) => setReverse(e.target.value === '1')}>
+              <option value="0">Momentum</option>
+              <option value="1">Mean reversion</option>
+            </select>
+          </label>
+          <label>
+            Lookback{' '}
+            <select value={period} onChange={(e) => setPeriod(Number(e.target.value))}>
+              {[5, 10, 20, 50].map((n) => (
+                <option key={n} value={n}>
+                  {n} trades
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Slippage per side{' '}
+            <select value={slip} onChange={(e) => setSlip(Number(e.target.value))}>
+              {[0, 5, 10, 25].map((n) => (
+                <option key={n} value={n}>
+                  {n} bps
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Simulated brokerage per side{' '}
+            <select value={fee} onChange={(e) => setFee(Number(e.target.value))}>
+              {[0, 5, 10, 20].map((f) => (
+                <option value={f} key={f}>
+                  {f} bps
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {result.benchmark === null ? (
+          <p>Need {period + 2} executions to compare strategies.</p>
+        ) : (
+          <>
+            <p>
+              {result.trades} round trips · {result.wins} profitable · net {inr(result.profit)}
+            </p>
+            <p>
+              Buy and hold {inr(result.benchmark)} · maximum drawdown {inr(result.drawdown)}
+            </p>
+            <p className="muted">
+              Both start after the lookback and close at the last displayed trade. Simulated returns
+              on one share.
+            </p>
+          </>
+        )}
       </details>
       {ohlc ? (
         <svg

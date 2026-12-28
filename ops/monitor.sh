@@ -4,6 +4,7 @@ set -eu
 umask 077
 printf '%s' "$METRICS_TOKEN" >/tmp/token
 cat >/tmp/prom.yml <<'YAML'
+rule_files: ["/etc/tradepulse-alerts.yml"]
 scrape_configs:
   - job_name: tradepulse
     scrape_interval: 30s
@@ -17,5 +18,8 @@ pid=$!
 /run.sh &
 grafana=$!
 trap 'kill "$pid" "$grafana" || true' EXIT
-while kill -0 "$pid" && kill -0 "$grafana"; do sleep 10; done
+while kill -0 "$pid" && kill -0 "$grafana"; do
+  sleep 60
+  promtool query instant http://127.0.0.1:9090 'up{job="tradepulse"} or ALERTS{alertstate="firing"}' || echo "collector_query_failed"
+done
 exit 1

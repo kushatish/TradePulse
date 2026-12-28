@@ -53,6 +53,13 @@ async function migrate() {
         require('fs').readFileSync(require('path').join(__dirname, '003.sql'), 'utf8'),
         { transaction },
       );
+    await db.sequelize.query(
+      `ALTER TABLE "Orders" ADD COLUMN IF NOT EXISTS fee_bps smallint NOT NULL DEFAULT 0;
+ ALTER TABLE "Transactions" ADD COLUMN IF NOT EXISTS buy_fee numeric(18,2) NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS sell_fee numeric(18,2) NOT NULL DEFAULT 0;
+ CREATE TABLE IF NOT EXISTS reconciliation_status (singleton boolean PRIMARY KEY CHECK(singleton), checked_at timestamptz NOT NULL, errors integer NOT NULL);
+ INSERT INTO schema_migrations(version) VALUES ('004_fees') ON CONFLICT DO NOTHING`,
+      { transaction },
+    );
   });
   console.log('Schema migration complete');
 }

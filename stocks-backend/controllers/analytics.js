@@ -13,7 +13,7 @@ exports.analytics = wrap(async (req, res) => {
     `SELECT left(u.username,13) name,sum(t.realized_pl) profit FROM "Transactions" t JOIN "Users" u ON t.sell_user_id=u.id WHERE u.guest_until>now() GROUP BY u.id ORDER BY profit DESC LIMIT 5`,
   );
   const [stats] = await query(
-    `SELECT count(*) sales,count(*) FILTER(WHERE realized_pl>0) wins, sum(total_value) proceeds FROM "Transactions" WHERE sell_user_id=:id`,
+    `SELECT count(*) sales,count(*) FILTER(WHERE realized_pl>0) wins, sum(total_value-sell_fee) proceeds FROM "Transactions" WHERE sell_user_id=:id`,
   );
   res.json({ equity: equity.reverse(), journal, leaders, stats });
 });

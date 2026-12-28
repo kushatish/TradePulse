@@ -78,7 +78,7 @@ export default function StockProfile() {
                 </div>
               </div>
               <div className="border-t mt-6 pt-6">
-                <p className="eyebrow">Execution history · latest 100 trades</p>
+                <p className="eyebrow">Execution history · latest 500 trades</p>
                 <Feedback loading={history.loading} error={history.error} retry={history.refresh} />
                 {chart.length ? (
                   <TradeReplay key={stockSymbol} data={chart} />

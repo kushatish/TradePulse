@@ -8,6 +8,8 @@ module.exports = (sequelize, DataTypes) => {
         primaryKey: true,
         allowNull: false,
       },
+      buy_fee: { type: DataTypes.DECIMAL(18, 2), allowNull: false, defaultValue: 0 },
+      sell_fee: { type: DataTypes.DECIMAL(18, 2), allowNull: false, defaultValue: 0 },
       execution_key: { type: DataTypes.STRING, allowNull: false, unique: true },
       realized_pl: {
         type: DataTypes.DECIMAL(15, 2),

@@ -774,3 +774,27 @@ test('cached book invalidates cancelled liquidity and replays later arrivals', a
   assert.equal(await trading.matchSymbol('NOVA'), 1);
   assert.equal(Number((await db.Transaction.findOne()).price), 100);
 });
+test('fees lock at admission, return price improvement and reconcile after partial cancel', async () => {
+  const { buyer, seller } = await fixture();
+  const prev = process.env.PAPER_FEE_BPS;
+  try {
+    process.env.PAPER_FEE_BPS = '10';
+    await trading.placeOrder(seller.id, input('sell', 4, 100), 'fee-ask-001');
+    process.env.PAPER_FEE_BPS = '20';
+    const b = await trading.placeOrder(buyer.id, input('buy', 10, 110), 'fee-buy-001');
+    assert.equal(Number(b.reserved_value), 1102.2);
+    process.env.PAPER_FEE_BPS = '0';
+    await trading.matchSymbol('NOVA');
+    await b.reload();
+    assert.equal(Number(b.reserved_value), 661.32);
+    await trading.cancelOrder(buyer.id, b.order_id);
+    assert.equal(Number((await wallet(buyer.id)).balance), 9599.2);
+    assert.equal(Number((await wallet(seller.id)).balance), 399.6);
+    assert.equal(Number((await portfolio(buyer)).owned_stocks[0].average_cost), 100.2);
+    assert.equal(Number((await db.Transaction.findOne()).realized_pl), 79.6);
+    assert.deepEqual(await require('../scripts/reconcile')(db.sequelize), []);
+  } finally {
+    if (prev === undefined) delete process.env.PAPER_FEE_BPS;
+    else process.env.PAPER_FEE_BPS = prev;
+  }
+});

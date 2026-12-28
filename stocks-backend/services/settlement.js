@@ -1,3 +1,4 @@
+const { fee } = require('../domain/fees');
 const db = require('./db');
 const posting = require('./posting');
 const { paise, rupees, fill, allocation, updateHolding } = require('../domain/trading');
@@ -46,27 +47,34 @@ module.exports = async function settle(actions, stock, symbol, activate, transac
     const executionKey = `${buy.order_id}:${buy.filled_quantity}:${sell.order_id}:${sell.filled_quantity}`;
     await posting(transaction, 'fill:' + executionKey);
     const cost = price * quantity;
-    const released = paise(buy.reservation_price) * quantity;
-    if (cost > released || paise(buy.reserved_value) < released)
+    const perShare = fee(price, buy.fee_bps);
+    const buyFee = perShare * quantity,
+      sellFee = fee(price, sell.fee_bps) * quantity;
+    const cap = paise(buy.reservation_price);
+    const released = (cap + fee(cap, buy.fee_bps)) * quantity;
+    if (cost + buyFee > released || paise(buy.reserved_value) < released)
       throw new Error('Reservation invariant violated');
     const buyer = accounts[buy.user];
     const seller = accounts[sell.user];
     await buyer.update(
       {
-        balance: rupees(paise(buyer.balance) + released - cost),
+        balance: rupees(paise(buyer.balance) + released - cost - buyFee),
         reserved_balance: rupees(paise(buyer.reserved_balance) - released),
       },
       { transaction },
     );
-    await seller.update({ balance: rupees(paise(seller.balance) + cost) }, { transaction });
+    await seller.update(
+      { balance: rupees(paise(seller.balance) + cost - sellFee) },
+      { transaction },
+    );
 
-    const realized = cost - allocation(held.get(sell.user), quantity);
+    const realized = cost - sellFee - allocation(held.get(sell.user), quantity);
     for (const [id, delta] of [
       [buy.user, quantity],
       [sell.user, -quantity],
     ]) {
       const prior = held.get(id);
-      held.set(id, updateHolding(prior ? [prior] : [], symbol, delta, price)[0]);
+      held.set(id, updateHolding(prior ? [prior] : [], symbol, delta, price + perShare)[0]);
       dirty.add(id);
     }
     await activate(
@@ -87,6 +95,8 @@ module.exports = async function settle(actions, stock, symbol, activate, transac
         quantity,
         price: rupees(price),
         total_value: rupees(cost),
+        buy_fee: rupees(buyFee),
+        sell_fee: rupees(sellFee),
         realized_pl: rupees(realized),
         type: buy.order_mode === 'limit' && sell.order_mode === 'limit' ? 'limit' : 'market',
         status: 'completed',

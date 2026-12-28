@@ -76,9 +76,11 @@ async function placeOrder(userId, input, idempotencyKey) {
       };
     }
     await posting(transaction, 'reserve:' + id);
+    const { fee, rate } = require('../domain/fees');
+    const feeBps = rate();
     let reserved = 0;
     if (input.order_type === 'buy') {
-      reserved = reservationPrice * input.quantity;
+      reserved = (reservationPrice + fee(reservationPrice, feeBps)) * input.quantity;
       if (paise(account.balance) < reserved)
         throw new AppError(
           'Insufficient available funds (market buys reserve a 15% price buffer)',
@@ -111,6 +113,7 @@ async function placeOrder(userId, input, idempotencyKey) {
       {
         ...input,
         order_id: id,
+        fee_bps: feeBps,
         time_in_force: tif,
         user: userId,
         price: input.order_mode === 'limit' ? input.price : null,

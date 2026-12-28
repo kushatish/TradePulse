@@ -101,6 +101,10 @@ function start() {
     try {
       if (n++ % 15 === 0) {
         const issues = await require('../scripts/reconcile')(db.sequelize);
+        await db.sequelize.query(
+          'INSERT INTO reconciliation_status VALUES(true,now(),:errors) ON CONFLICT(singleton) DO UPDATE SET checked_at=excluded.checked_at,errors=excluded.errors',
+          { replacements: { errors: issues.length } },
+        );
         if (issues.length)
           console.error(JSON.stringify({ event: 'reconciliation_failed', count: issues.length }));
       }

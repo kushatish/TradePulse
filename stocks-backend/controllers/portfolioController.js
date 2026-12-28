@@ -72,6 +72,7 @@ exports.getTradeHistory = catchAsync(async (req, res) => {
       quantity: t.quantity,
       price: Number(t.price),
       totalValue: Number(t.total_value),
+      brokerage: Number(t.buy_user_id === req.user.id ? t.buy_fee : t.sell_fee),
       realizedPL: t.sell_user_id === req.user.id ? Number(t.realized_pl) : null,
     })),
   );

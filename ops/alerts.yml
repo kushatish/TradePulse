@@ -1,0 +1,27 @@
+groups:
+  - name: exchange
+    interval: 30s
+    rules:
+      - alert: TradePulseScrapeFailed
+        expr: up{job="tradepulse"} == 0
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: Check API availability, internal networking and scraper credentials
+      - alert: MatchingBacklog
+        expr: tradepulse_oldest_seconds > 90
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: Inspect worker status and retry logs before replaying the outbox
+      - alert: SettlementMismatch
+        expr: tradepulse_reconciliation_errors > 0
+        labels: { severity: critical }
+        annotations:
+          summary: Investigate settlement records before accepting further paper orders
+      - alert: ReconciliationStale
+        expr: tradepulse_reconciliation_age_seconds > 1200
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: Inspect worker maintenance and database connectivity

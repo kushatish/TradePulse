@@ -74,7 +74,7 @@ exports.getStockDataPoints = catchAsync(async (req, res) => {
   const trades = await db.Transaction.findAll({
     where: { stock_symbol: stockSymbol, status: 'completed' },
     order: [['created_at', 'DESC']],
-    limit: 100,
+    limit: 500,
   });
   res.json({
     status: 'success',

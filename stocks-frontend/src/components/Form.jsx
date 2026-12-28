@@ -1,3 +1,4 @@
+import useResource from '../hooks/useResource';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, getSession, inr } from '../services/api';
@@ -84,6 +85,14 @@ export default function Form({ stockSymbol, currentPrice, onPlaced }) {
       setBusy(false);
     }
   }
+  const { data: fees, error: feeError } = useResource('/fees', 60000);
+  const cap =
+    mode === 'market'
+      ? Math.ceil((Math.round(currentPrice * 100) * 115) / 100)
+      : Math.round(Number(price || currentPrice) * 100);
+  const reserve = fees
+    ? ((cap + Math.round((cap * fees.bps) / 10000)) * Number(quantity)) / 100
+    : null;
   const estimated =
     Number(quantity) * (mode === 'market' ? currentPrice : Number(price || currentPrice));
   return (
@@ -191,16 +200,17 @@ export default function Form({ stockSymbol, currentPrice, onPlaced }) {
           <div className="flex justify-between">
             <span className="muted">Reservation</span>
             <strong>
-              {side === 'sell'
-                ? `${quantity} shares`
-                : inr(
-                    mode === 'market'
-                      ? (Math.ceil(currentPrice * 100 * 1.15) / 100) * Number(quantity)
-                      : estimated,
-                  )}
+              {side === 'sell' ? `${quantity} shares` : reserve === null ? '—' : inr(reserve)}
             </strong>
           </div>
           <p className="text-xs text-slate-400 leading-5">
+            {feeError
+              ? 'Fee quote unavailable. Retrying…'
+              : fees
+                ? 'Brokerage · ' + fees.bps + ' bps per side, rounded per share.'
+                : 'Loading brokerage…'}
+          </p>
+          <p className="text-xs text-slate-400">
             {tif === 'FOK'
               ? 'Fill every share immediately or cancel the entire order.'
               : tif === 'IOC'
@@ -224,7 +234,7 @@ export default function Form({ stockSymbol, currentPrice, onPlaced }) {
           </div>
         )}
         {getSession() ? (
-          <button className="btn w-full" disabled={busy}>
+          <button className="btn w-full" disabled={busy || !fees || !!feeError}>
             {busy ? 'Submitting…' : `Place ${side} order`}
           </button>
         ) : (

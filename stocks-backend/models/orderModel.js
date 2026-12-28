@@ -2,6 +2,7 @@ module.exports = (sequelize, DataTypes) => {
   const Order = sequelize.define(
     'Order',
     {
+      fee_bps: { type: DataTypes.SMALLINT, allowNull: false, defaultValue: 0 },
       arrival_sequence: { type: DataTypes.BIGINT },
       time_in_force: DataTypes.STRING,
       stop_price: DataTypes.DECIMAL(15, 2),

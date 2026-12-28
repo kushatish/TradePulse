@@ -138,6 +138,7 @@ export default function Portfolio() {
                   <th>Shares</th>
                   <th>Price</th>
                   <th>Value</th>
+                  <th>Brokerage</th>
                 </tr>
               </thead>
               <tbody>
@@ -156,6 +157,7 @@ export default function Portfolio() {
                     <td>{t.quantity}</td>
                     <td>{inr(t.price)}</td>
                     <td className="number">{inr(t.totalValue)}</td>
+                    <td>{inr(t.brokerage)}</td>
                   </tr>
                 ))}
               </tbody>

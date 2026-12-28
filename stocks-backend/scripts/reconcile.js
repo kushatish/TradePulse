@@ -4,7 +4,7 @@ async function reconcile(sequelize) {
  WITH movement AS (
  SELECT owner, amount FROM cash_opening UNION ALL
  SELECT user_id, amount FROM "Payments" WHERE status IN ('demo.succeeded','payment_intent.succeeded') UNION ALL
- SELECT sell_user_id,total_value FROM "Transactions" UNION ALL SELECT buy_user_id,-total_value FROM "Transactions"
+ SELECT sell_user_id,total_value-sell_fee FROM "Transactions" UNION ALL SELECT buy_user_id,-total_value-buy_fee FROM "Transactions"
  ), expected AS (SELECT owner,sum(amount) amount FROM movement GROUP BY owner),
  totals AS (SELECT user_id,sum(available) a,sum(reserved) r FROM journal GROUP BY user_id),
  buys AS (SELECT "user" uid,sum(reserved_value) amount FROM "Orders" WHERE order_type='buy' AND status IN ('pending','partially_filled') GROUP BY "user"),
@@ -20,7 +20,10 @@ async function reconcile(sequelize) {
  UNION ALL SELECT 'shares',uid::text FROM sells s LEFT JOIN holdings h ON s.uid=h.user_id AND s.symbol=h.symbol WHERE s.qty>coalesce(h.quantity,0)
  UNION ALL SELECT 'execution',o.order_id::text FROM "Orders" o LEFT JOIN fills f USING(order_id)
  WHERE o.filled_quantity<>coalesce(f.qty,0) OR o.total_value<>coalesce(f.cost,0)
- UNION ALL SELECT 'clearing',event_tx::text FROM journal GROUP BY event_tx HAVING count(DISTINCT user_id)>1 AND sum(clearing)<>0`);
+ UNION ALL SELECT 'clearing',j.source FROM journal j LEFT JOIN "Transactions" t ON j.source='fill:'||t.execution_key
+ WHERE j.source LIKE 'fill:%' GROUP BY j.source HAVING sum(j.clearing) IS DISTINCT FROM max((t.buy_fee+t.sell_fee)*100)
+ UNION ALL SELECT 'fees',t.execution_key FROM "Transactions" t JOIN "Orders" b ON b.order_id=t.buy_order_id JOIN "Orders" s ON s.order_id=t.sell_order_id
+ WHERE t.buy_fee<>round(t.price*b.fee_bps/10000,2)*t.quantity OR t.sell_fee<>round(t.price*s.fee_bps/10000,2)*t.quantity`);
   return errors;
 }
 if (require.main === module) {

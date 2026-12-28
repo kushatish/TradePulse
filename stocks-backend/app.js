@@ -33,6 +33,20 @@ app.use((req, res, next) => {
   );
   next();
 });
+let lastCollection = 0;
+app.get('/health/collection', (req, res) => {
+  const fresh = Date.now() - lastCollection < 95000;
+  res
+    .set('Cache-Control', 'no-store')
+    .status(fresh ? 200 : 503)
+    .json({ recentScrape: fresh });
+});
+app.get('/metrics', (req, res, next) => {
+  res.on('finish', () => {
+    if (res.locals.collected && res.statusCode === 200) lastCollection = Date.now();
+  });
+  next();
+});
 app.get('/metrics', require('./utils/catchasync')(require('./controllers/metrics')));
 app.get('/health/live', (req, res) => res.json({ status: 'ok', service: 'tradepulse-api' }));
 app.get('/health/ready', async (req, res) => {
@@ -111,6 +125,7 @@ app.use(
   ],
   authLimiter,
 );
+app.get('/api/v1/fees', (req, res) => res.json({ bps: require('./domain/fees').rate() }));
 app.use('/api/v1/user', require('./routes/userRoutes'));
 app.use('/api/v1/stock', require('./routes/stockRouter'));
 app.use('/api/v1/order', require('./routes/orderRouter'));
