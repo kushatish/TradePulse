@@ -19,11 +19,17 @@ const orderSchema = z
     order_mode: z.enum(['market', 'limit']),
     time_in_force: z.enum(['IOC', 'FOK', 'GTC']).optional(),
     stop_price: money.nullish(),
+    trail_percent: money.max(50).min(0.1).nullish(),
     price: money.nullish(),
   })
   .superRefine((v, ctx) => {
     if (v.order_mode === 'market' && v.time_in_force === 'GTC')
       ctx.addIssue({ code: 'custom', message: 'Market orders require IOC or FOK' });
+    if (v.trail_percent && (v.stop_price || v.order_type !== 'sell' || v.order_mode !== 'limit'))
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Trailing stops require a sell limit without a fixed trigger',
+      });
     if (v.stop_price && (v.order_type !== 'sell' || v.order_mode !== 'limit'))
       ctx.addIssue({ code: 'custom', message: 'Only sell stop-limit orders supported' });
     if (v.order_mode === 'limit' && !v.price)

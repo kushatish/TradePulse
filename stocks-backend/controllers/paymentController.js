@@ -107,6 +107,7 @@ exports.addDemoFunds = catchAsync(async (req, res) => {
       },
       { transaction },
     );
+    await require('../services/posting')(transaction, 'deposit:' + id);
     await account.update(
       { balance: rupees(paise(account.balance) + paise(amount)) },
       { transaction },

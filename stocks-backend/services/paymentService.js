@@ -25,6 +25,7 @@ async function creditCheckout(session, eventId) {
       lock: transaction.LOCK.UPDATE,
     });
     if (!wallet) throw new AppError('Wallet not found', 409);
+    await require('../services/posting')(transaction, 'checkout:' + payment.payment_id);
     await wallet.update(
       { balance: rupees(paise(wallet.balance) + paise(payment.amount)) },
       { transaction },

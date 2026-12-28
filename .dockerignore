@@ -6,6 +6,8 @@
 **/*.env
 **/*.log
 **/dist
+stocks-backend/web
 **/tests
 **/*.pem
 **/*.key
+!ops/

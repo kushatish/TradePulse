@@ -7,6 +7,13 @@ const userController = require('../controllers/userController');
 const portfolioController = require('../controllers/portfolioController');
 const requireAuth = require('../middlewares/requireAuth');
 
+const sessions = require('../controllers/sessionController');
+router.post('/guest', sessions.guest);
+router.post('/refresh', sessions.refresh);
+router.post('/reset', sessions.reset);
+router.post('/logout', requireAuth.protect, sessions.logout);
+router.post('/recovery-code', requireAuth.protect, sessions.code);
+router.delete('/account', requireAuth.protect, sessions.remove);
 router.post('/register', authController.signup);
 router.post('/login', authController.login);
 router.post('/pan-verify', authController.verifypan);
@@ -15,6 +22,11 @@ router.patch('/profile', requireAuth.protect, userController.updateProfile);
 router.delete('/wishlist/:symbol', requireAuth.protect, userController.removeFromWishlist);
 router.get('/profile', requireAuth.protect, userController.getUserProfile);
 
+router.get(
+  '/portfolio/analytics',
+  requireAuth.protect,
+  require('../controllers/analytics').analytics,
+);
 router.get('/portfolio/summary', requireAuth.protect, portfolioController.getPortfolioSummary);
 
 // Stock Holdings

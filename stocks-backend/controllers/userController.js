@@ -25,7 +25,11 @@ exports.updateProfile = catchAsync(async (req, res) => {
   res.json({ success: true, data: req.user });
 });
 exports.getWishlist = catchAsync(async (req, res) => {
-  const symbols = req.user.wishlist ? req.user.wishlist.split(',') : [];
+  const [items] = await db.sequelize.query(
+    'SELECT symbol FROM watchlist WHERE owner=:owner ORDER BY symbol',
+    { replacements: { owner: req.user.id } },
+  );
+  const symbols = items.map((r) => r.symbol);
   const { Op } = require('sequelize');
   const stocks = symbols.length
     ? await db.Stock.findAll({ where: { stock_symbol: { [Op.in]: symbols } } })
@@ -43,7 +47,11 @@ async function changeWishlist(req, remove) {
       transaction,
       lock: transaction.LOCK.UPDATE,
     });
-    let list = user.wishlist ? user.wishlist.split(',') : [];
+    const [items] = await db.sequelize.query(
+      'SELECT symbol FROM watchlist WHERE owner=:owner ORDER BY symbol',
+      { transaction, replacements: { owner: user.id } },
+    );
+    let list = items.map((r) => r.symbol);
     if (remove) list = list.filter((s) => s !== stockSymbol);
     else if (!list.includes(stockSymbol)) {
       if (
@@ -56,7 +64,12 @@ async function changeWishlist(req, remove) {
       if (list.length >= 10) throw new AppError('Watchlist supports up to 10 stocks', 400);
       list.push(stockSymbol);
     }
-    await user.update({ wishlist: list.join(',') }, { transaction });
+    await db.sequelize.query(
+      remove
+        ? 'DELETE FROM watchlist WHERE owner=:owner AND symbol=:stockSymbol'
+        : 'INSERT INTO watchlist VALUES(:owner,:stockSymbol) ON CONFLICT DO NOTHING',
+      { transaction, replacements: { owner: user.id, stockSymbol } },
+    );
     return list;
   });
 }

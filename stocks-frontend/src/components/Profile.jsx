@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import useResource from '../hooks/useResource';
-import { api } from '../services/api';
+import { api, logout, getSession } from '../services/api';
 import Feedback from './Feedback';
 export default function Profile() {
   const resource = useResource('/user/profile');
@@ -38,7 +38,51 @@ export default function Profile() {
       <p className="eyebrow">Your account</p>
       <h1 className="mb-7">Profile settings</h1>
       <Feedback loading={resource.loading} error={resource.error} retry={resource.refresh} />
-      {resource.data && (
+      <div className="card mb-4 space-y-3">
+        {getSession()?.guest ? (
+          <p>
+            Guest sessions last 24 hours. Keep your identity private and use virtual funds only.
+          </p>
+        ) : (
+          <button
+            className="btn secondary"
+            onClick={async () => {
+              try {
+                const { code } = await api('/user/recovery-code', { method: 'POST' });
+                alert(
+                  'Save this one-time recovery code privately. It replaces your previous code. ' +
+                    code,
+                );
+              } catch (e) {
+                alert(e.message);
+              }
+            }}
+          >
+            Create password recovery code
+          </button>
+        )}
+        <button
+          className="block text-rose-600"
+          onClick={async () => {
+            if (
+              !confirm(
+                'Close this account permanently? Open orders will be cancelled and personal fields anonymized. Financial records are retained.',
+              )
+            )
+              return;
+            try {
+              await api('/user/account', { method: 'DELETE' });
+              logout();
+              window.location.assign('/');
+            } catch (e) {
+              alert(e.message);
+            }
+          }}
+        >
+          Close account
+        </button>
+      </div>
+      {resource.data && !getSession()?.guest && (
         <form className="card space-y-5" onSubmit={save}>
           <div className="flex gap-4 items-center mb-6">
             <div className="w-16 h-16 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-2xl font-bold">

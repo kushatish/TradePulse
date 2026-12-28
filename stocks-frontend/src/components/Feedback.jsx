@@ -2,7 +2,7 @@ export default function Feedback({ loading, error, retry }) {
   if (loading)
     return (
       <div className="loading" role="status">
-        <span className="pulse" />
+        <span aria-hidden="true" className="skeleton" />
         Loading your workspace…
       </div>
     );

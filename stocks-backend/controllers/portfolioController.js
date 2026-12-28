@@ -4,24 +4,16 @@ const catchAsync = require('../utils/catchasync');
 const { paise, remaining } = require('../domain/trading');
 async function holdings(userId) {
   const [positions] = await db.sequelize.query(
-    'SELECT symbol, quantity, total_cost_paise, round(total_cost_paise::numeric/quantity/100,2) AS average_cost FROM holdings WHERE user_id=:userId ORDER BY symbol',
+    `SELECT h.*,s.company_name,s.current_price,round(h.total_cost_paise::numeric/h.quantity/100,2) average_cost,
+ coalesce((SELECT sum(quantity-filled_quantity) FROM "Orders" WHERE "user"=h.user_id AND stock_symbol=h.symbol AND order_type='sell' AND status IN ('pending','partially_filled')),0) reserved
+ FROM holdings h JOIN "Stocks" s ON h.symbol=s.stock_symbol WHERE h.user_id=:userId ORDER BY symbol`,
     { replacements: { userId } },
   );
-  const stocks = await db.Stock.findAll();
-  const sells = await db.Order.findAll({
-    where: {
-      user: userId,
-      order_type: 'sell',
-      status: { [Op.in]: ['pending', 'partially_filled'] },
-    },
-  });
   return positions.map((holding) => {
-    const stock = stocks.find((s) => s.stock_symbol === holding.symbol);
-    const currentPrice = Number(stock?.current_price || 0);
-    const purchasePrice = Number(holding.average_cost || 0);
-    const reservedQuantity = sells
-      .filter((o) => o.stock_symbol === holding.symbol)
-      .reduce((sum, o) => sum + remaining(o), 0);
+    const stock = holding,
+      currentPrice = Number(stock.current_price),
+      purchasePrice = Number(stock.average_cost),
+      reservedQuantity = Number(stock.reserved);
     const investment = Number(holding.total_cost_paise);
     const value = paise(currentPrice) * holding.quantity;
     return {
@@ -46,11 +38,11 @@ exports.getPortfolioSummary = catchAsync(async (req, res) => {
   const rows = await holdings(req.user.id);
   const totalInvestment = rows.reduce((sum, h) => sum + paise(h.investment), 0) / 100;
   const totalPortfolioValue = rows.reduce((sum, h) => sum + paise(h.totalValue), 0) / 100;
-  const trades = await db.Transaction.findAll({
-    where: { sell_user_id: req.user.id, status: 'completed' },
-    attributes: ['realized_pl'],
-  });
-  const realizedPL = trades.reduce((sum, t) => sum + paise(t.realized_pl || 0), 0) / 100;
+  const realizedPL = Number(
+    (await db.Transaction.sum('realized_pl', {
+      where: { sell_user_id: req.user.id, status: 'completed' },
+    })) || 0,
+  );
   res.json({
     totalInvestment,
     totalPortfolioValue,

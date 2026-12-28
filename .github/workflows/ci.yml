@@ -125,3 +125,23 @@ jobs:
       - name: Stop disposable containers
         if: always()
         run: docker compose down --volumes
+  guest-journey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: docker compose up --build --detach --wait --wait-timeout 180
+      - run: docker compose exec -T api npm run db:seed
+      - working-directory: stocks-frontend
+        env:
+          DEMO_URL: http://127.0.0.1:8080
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:ui
+          npm run test:e2e
+      - if: always()
+        run: docker compose down --volumes

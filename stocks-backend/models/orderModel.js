@@ -6,6 +6,8 @@ module.exports = (sequelize, DataTypes) => {
       time_in_force: DataTypes.STRING,
       stop_price: DataTypes.DECIMAL(15, 2),
       activated_at: DataTypes.DATE,
+      trail_percent: DataTypes.DECIMAL(6, 2),
+      trail_peak: DataTypes.DECIMAL(15, 2),
       order_id: {
         type: DataTypes.UUID,
         defaultValue: DataTypes.UUIDV4,

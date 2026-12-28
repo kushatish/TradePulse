@@ -1,5 +1,13 @@
 # TradePulse
 
+[![Try live demo](https://img.shields.io/badge/Try_live_demo-TradePulse-255de0?style=for-the-badge)](https://web-production-15d8c853.up.railway.app/) [![CI](https://github.com/kushatish/TradePulse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kushatish/TradePulse/actions/workflows/ci.yml)
+
+Choose **Try demo**, open the NOVA ticket and confirm a one-share market order. Check your fill under **Workspace → Orders**. No personal details or real money are needed.
+
+![Guest journey from markets to portfolio](docs/screenshots/walkthrough.gif)
+
+[Desktop market view](docs/screenshots/markets-1400.png) · [Mobile ticket](docs/screenshots/ticket-390.png) · [Architecture, benchmarks and recovery](docs/RELEASE.md)
+
 TradePulse is a paper-trading app with its own order-matching backend. You can browse stocks, place buy and sell orders, follow their execution, and track your holdings and profit or loss.
 
 The interesting part of this project is what happens after you click **Place order**. Funds and shares need to be reserved, partial fills need to be accounted for, and a failed or repeated request must not leave the wallet in the wrong state. Most of the backend work focuses on those problems.
@@ -141,7 +149,7 @@ npm run lint
 npm run build
 ```
 
-There are **56 automated tests**: 21 domain and recovery tests, 3 PAN adapter contract tests, 28 PostgreSQL/HTTP integration tests, and 4 frontend quote-recovery tests. They cover cases such as concurrent reservations, partial fills, duplicate submissions, settlement rollback, repeated payment events, and stale quotes after reconnection.
+There are **65 automated tests**: 21 domain and recovery tests, 3 PAN adapter contract tests, 33 PostgreSQL/HTTP integration tests, 4 frontend quote tests, 2 component and strategy tests, and 2 browser journeys. They cover cases such as concurrent reservations, partial fills, duplicate submissions, settlement rollback, repeated payment events, and stale quotes after reconnection.
 
 Integration tests start a disposable embedded PostgreSQL database. You can instead set `TEST_DATABASE_URL` to a test database whose name ends in `_test`. Its test tables will be reset. Those tests isolate queue delivery; the following smoke test checks the actual API, worker, Redis, database, and SSE path together.
 
@@ -183,8 +191,8 @@ compose.yaml    Local demo services
 
 ## Current limits
 
-This is an educational trading simulation. It does not provide real exchange connectivity, verified KYC, or real-money custody. Matching currently reads an active book into memory and serializes work per stock, which keeps the design understandable but limits throughput.
+This is an educational trading simulation. It does not provide real exchange connectivity, verified KYC, or real-money custody. Matching caches active price levels in memory and serializes work per stock, which keeps the design understandable but limits throughput.
 
 [Engine guide](docs/ENGINE.md) covers the migration, stop limits, IOC/FOK orders, balanced cash journal, reconciliation, monitoring, and measured planning times. End-to-end saturation capacity remains unmeasured.
 
-Docker is not installed on the local verification host, so the Compose stack has not been run there. The equivalent services and system smoke test were run separately. Stripe was tested with signed synthetic events, and the PAN adapter with mocked transport; external account calls and public deployment remain unverified.
+Docker is not installed on the local verification host, so the Compose stack has not been run there. The equivalent services and system smoke test were run separately. Stripe was tested with signed synthetic events, and the PAN adapter with mocked transport; external provider calls remain unverified.

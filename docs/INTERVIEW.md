@@ -10,7 +10,7 @@
 
 - Built a full-stack paper-trading exchange supporting price-time order matching, partial fills, cancellation, live quotes, and portfolio analytics.
 - Implemented PostgreSQL transactions, asset reservations, symbol-level advisory locks, and idempotent requests to prevent overspending and duplicate settlement.
-- Added 56 automated domain, provider, PostgreSQL integration, and frontend recovery tests covering concurrent orders, rollback, self-trade prevention, and duplicate payment delivery; packaged API, worker, and frontend with Docker and CI.
+- Added 65 automated domain, provider, PostgreSQL integration, and frontend recovery tests covering concurrent orders, rollback, self-trade prevention, and duplicate payment delivery; packaged API, worker, and frontend with Docker and CI.
 
 Replace the test wording with the current verified test count after running the suite. Do not claim real market integration, real money custody, production users, or a throughput number without evidence. One deep, demonstrable project is stronger than a long list of unimplemented features.
 

@@ -44,6 +44,15 @@ async function migrate() {
         ),
         { transaction },
       );
+    const [v3] = await db.sequelize.query(
+      "SELECT 1 FROM schema_migrations WHERE version='003_demo'",
+      { transaction },
+    );
+    if (!v3.length)
+      await db.sequelize.query(
+        require('fs').readFileSync(require('path').join(__dirname, '003.sql'), 'utf8'),
+        { transaction },
+      );
   });
   console.log('Schema migration complete');
 }

@@ -1,11 +1,12 @@
+import { replay } from '../services/strategy.ts';
 import { useState } from 'react';
 import { inr } from '../services/api';
 import StockChart from './StockChart';
 
-function candles(data) {
+function candles(data, interval) {
   const bars = new Map();
   for (const { timestamp, price } of data) {
-    const minute = Math.floor(Date.parse(timestamp) / 60000) * 60000;
+    const minute = Math.floor(Date.parse(timestamp) / interval) * interval;
     const bar = bars.get(minute) ?? { minute, open: price, high: price, low: price };
     bar.high = Math.max(bar.high, price);
     bar.low = Math.min(bar.low, price);
@@ -18,7 +19,10 @@ export default function TradeReplay({ data }) {
   const [position, setPosition] = useState(null);
   const [ohlc, setOhlc] = useState(false);
   const points = position ? position.snapshot.slice(0, position.index) : data;
-  const bars = candles(points);
+  const [minutes, setMinutes] = useState(1),
+    [fee, setFee] = useState(5);
+  const bars = candles(points, minutes * 60000);
+  const result = replay(points, fee);
   const min = Math.min(...bars.map((b) => b.low));
   const max = Math.max(...bars.map((b) => b.high));
   const y = (p) => (max === min ? 125 : 230 - (210 * (p - min)) / (max - min));
@@ -28,14 +32,53 @@ export default function TradeReplay({ data }) {
     <div>
       <div className="flex flex-wrap justify-between my-3 text-sm">
         <button type="button" className="text-blue-600" onClick={() => setOhlc(!ohlc)}>
-          {ohlc ? 'Show line' : 'Show 1-minute candles'}
+          {ohlc ? 'Show line' : 'Show candles'}
         </button>
         <span>
           {new Date(last.timestamp).toLocaleTimeString()} · {inr(last.price)}
         </span>
       </div>
+      <div className="flex gap-2 my-3">
+        {[1, 5, 15, 60, 1440].map((n) => (
+          <button
+            key={n}
+            className={minutes === n && ohlc ? 'tag bg-blue-100' : 'tag'}
+            aria-pressed={minutes === n && ohlc}
+            onClick={() => {
+              setMinutes(n);
+              setOhlc(true);
+            }}
+          >
+            {n === 1440 ? '1D' : n === 60 ? '1h' : n + 'm'}
+          </button>
+        ))}
+      </div>
+      <details className="my-3 text-sm">
+        <summary>Backtest · 5-trade moving average</summary>
+        <p className="muted">
+          Buy one share on the next trade after a close above the average. Exit below or at the
+          average, or at the end. Uses displayed executions only. No slippage model.
+        </p>
+        <label>
+          Simulated brokerage per side{' '}
+          <select value={fee} onChange={(e) => setFee(Number(e.target.value))}>
+            {[0, 5, 10, 20].map((f) => (
+              <option value={f} key={f}>
+                {f} bps
+              </option>
+            ))}
+          </select>
+        </label>
+        <p>
+          {result.trades} round trips · net {inr(result.profit)}
+        </p>
+      </details>
       {ohlc ? (
-        <svg viewBox="0 0 720 260" role="img" aria-label="One-minute open high low close prices">
+        <svg
+          viewBox="0 0 720 260"
+          role="img"
+          aria-label={minutes + ' minute open high low close prices'}
+        >
           {[max, ...(max === min ? [] : [min])].map((p) => (
             <text key={p} x="612" y={y(p) + 5} fill="currentColor" fontSize="12">
               {inr(p)}

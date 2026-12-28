@@ -92,6 +92,13 @@ async function user(name, balance = 10000, owned = []) {
   await db.DematAccount.create({ user_id: u.id, balance });
   return u;
 }
+async function portfolio(user) {
+  const [owned_stocks] = await db.sequelize.query(
+    'SELECT symbol,quantity,round(total_cost_paise::numeric/quantity/100,2) average_cost FROM holdings WHERE user_id=:id',
+    { replacements: { id: user.id } },
+  );
+  return { owned_stocks };
+}
 async function fixture() {
   const buyer = await user('buyer');
   const seller = await user('seller', 0, [
@@ -138,8 +145,8 @@ test('partial fills conserve cash and shares; duplicate processing does not exec
   bw = await wallet(buyer.id);
   assert.equal(Number(bw.balance), 9560);
   assert.equal(Number(bw.reserved_balance), 0);
-  const bu = await buyer.reload(),
-    su = await seller.reload();
+  const bu = await portfolio(buyer),
+    su = await portfolio(seller);
   assert.equal(bu.owned_stocks[0].quantity + su.owned_stocks[0].quantity, 100);
 });
 test('an earlier ask provides price improvement and releases excess reservation', async () => {
@@ -151,7 +158,7 @@ test('an earlier ask provides price improvement and releases excess reservation'
   const bw = await wallet(buyer.id);
   assert.equal(Number(bw.balance), 9100);
   assert.equal(Number(bw.reserved_balance), 0);
-  assert.equal(Number((await buyer.reload()).owned_stocks[0].average_cost), 90);
+  assert.equal(Number((await portfolio(buyer)).owned_stocks[0].average_cost), 90);
 });
 test('concurrent buys cannot reserve more than wallet funds', async () => {
   const { buyer } = await fixture();
@@ -172,7 +179,7 @@ test('pending sells reserve shares; cancellation releases them without changing 
     trading.placeOrder(seller.id, input('sell', 30), 'reserve-sell-02'),
     /Insufficient available shares/,
   );
-  assert.equal((await seller.reload()).owned_stocks[0].quantity, 100);
+  assert.equal((await portfolio(seller)).owned_stocks[0].quantity, 100);
   await trading.cancelOrder(seller.id, sell.order_id);
   await trading.placeOrder(seller.id, input('sell', 100), 'reserve-sell-03');
 });
@@ -200,8 +207,8 @@ test('concurrent matching workers execute one trade exactly once', async () => {
     trading.matchSymbol('NOVA'),
   ]);
   assert.equal(await db.Transaction.count(), 1);
-  assert.equal((await buyer.reload()).owned_stocks[0].quantity, 10);
-  assert.equal((await seller.reload()).owned_stocks[0].quantity, 90);
+  assert.equal((await portfolio(buyer)).owned_stocks[0].quantity, 10);
+  assert.equal((await portfolio(seller)).owned_stocks[0].quantity, 90);
 });
 test('settlement failure rolls back executions, balances, fills, and holdings', async () => {
   const { buyer, seller } = await fixture();
@@ -219,7 +226,7 @@ test('settlement failure rolls back executions, balances, fills, and holdings', 
   assert.equal(await db.Transaction.count(), 0);
   assert.equal((await b.reload()).filled_quantity, 0);
   assert.equal(Number((await wallet(seller.id)).balance), 0);
-  assert.deepEqual((await buyer.reload()).owned_stocks, []);
+  assert.deepEqual((await portfolio(buyer)).owned_stocks, []);
   assert.equal((await db.sequelize.query('SELECT * FROM matching_outbox'))[0].length, 2);
   await trading.matchSymbol('NOVA');
   assert.equal(await db.Transaction.count(), 1);
@@ -362,7 +369,7 @@ test('watchlist persists and profile updates exclude privilege fields', async ()
   assert.equal((await buyer.reload()).role, 'user');
   assert.equal(buyer.full_name, 'Changed Name');
   await request(app).delete('/api/v1/user/wishlist/NOVA').set('Authorization', auth).expect(200);
-  assert.equal((await buyer.reload()).wishlist, '');
+  assert.deepEqual((await db.sequelize.query('SELECT * FROM watchlist'))[0], []);
 });
 test('demo funds are idempotent and disabled outside demo mode', async () => {
   const { buyer } = await fixture();
@@ -425,7 +432,7 @@ test('weighted cost basis and realized P&L use executed prices', async () => {
   await new Promise((r) => setTimeout(r, 5));
   await trading.placeOrder(buyer.id, input('buy', 10, 110), 'cost-buy-two');
   await trading.matchSymbol('NOVA');
-  assert.equal(Number((await buyer.reload()).owned_stocks[0].average_cost), 100);
+  assert.equal(Number((await portfolio(buyer)).owned_stocks[0].average_cost), 100);
   const summary = await request(app)
     .get('/api/v1/user/portfolio/summary')
     .set('Authorization', `Bearer ${token(seller)}`)
@@ -527,7 +534,7 @@ test('multi-fill batches across symbols and funding share a consistent lock orde
     ),
     2520000,
   );
-  const owners = await Promise.all([buyer.reload(), seller.reload(), third.reload()]);
+  const owners = await Promise.all([portfolio(buyer), portfolio(seller), portfolio(third)]);
   const shares = (symbol) =>
     owners.reduce(
       (sum, u) => sum + (u.owned_stocks.find((h) => h.symbol === symbol)?.quantity || 0),
@@ -704,4 +711,66 @@ test('101 fills resume in a second transaction and reset UTC daily volume', asyn
   assert.equal(await db.Transaction.count(), 101);
   assert.equal(Number((await db.Stock.findOne()).volume), 101);
   assert.deepEqual(await require('../scripts/reconcile')(db.sequelize), []);
+});
+test('later sell stops ignore earlier trades from the same backlog', async () => {
+  const { buyer, seller } = await fixture();
+  for (const price of [90, 100]) {
+    await trading.placeOrder(seller.id, input('sell', 1, price), 'older-sell' + price);
+    await trading.placeOrder(buyer.id, input('buy', 1, price), 'older-buy' + price);
+  }
+  const stop = await trading.placeOrder(
+    seller.id,
+    { ...input('sell', 1, 93), stop_price: 95 },
+    'later-stop',
+  );
+  await trading.matchSymbol('NOVA');
+  assert.equal((await stop.reload()).activated_at, null);
+});
+test('independent cash checks catch a mirrored wallet adjustment', async () => {
+  const { buyer } = await fixture();
+  await (await wallet(buyer.id)).increment('balance', { by: 123 });
+  const errors = await require('../scripts/reconcile')(db.sequelize);
+  assert.ok(errors.some((e) => e.problem === 'unexplained cash'));
+});
+test('guest wallets are isolated, sessions rotate and deletion revokes access', async () => {
+  await fixture();
+  const guest = async () => request(app).post('/api/v1/user/guest').expect(201);
+  const a = await guest(),
+    b = await guest();
+  assert.notEqual(a.body.user.id, b.body.user.id);
+  assert.equal(Number((await wallet(a.body.user.id)).balance), 100000);
+  const cookie = a.headers['set-cookie'][0].split(';')[0];
+  const r = await request(app).post('/api/v1/user/refresh').set('Cookie', cookie).expect(200);
+  await request(app).post('/api/v1/user/refresh').set('Cookie', cookie).expect(401);
+  const auth = 'Bearer ' + r.body.user.token;
+  await request(app).get('/api/v1/user/portfolio/analytics').set('Authorization', auth).expect(200);
+  await request(app).delete('/api/v1/user/account').set('Authorization', auth).expect(204);
+  await request(app).get('/api/v1/user/profile').set('Authorization', auth).expect(401);
+});
+test('trailing trigger ratchets up without falling on a retracement', async () => {
+  const { seller } = await fixture();
+  const o = await trading.placeOrder(
+    seller.id,
+    { ...input('sell', 1, 90), trail_percent: 5 },
+    'trailing-stop',
+  );
+  await trading.matchSymbol('NOVA');
+  for (const current_price of [110, 108, 104]) {
+    await db.Stock.update({ current_price }, { where: { stock_symbol: 'NOVA' } });
+    await trading.matchSymbol('NOVA');
+    await o.reload();
+    assert.equal(Number(o.stop_price), 104.5);
+    assert.equal(!!o.activated_at, current_price === 104);
+  }
+});
+test('cached book invalidates cancelled liquidity and replays later arrivals', async () => {
+  const { seller, buyer } = await fixture();
+  const first = await trading.placeOrder(seller.id, input('sell', 1, 99), 'cached-ask');
+  await trading.matchSymbol('NOVA');
+  await trading.cancelOrder(seller.id, first.order_id);
+  await trading.placeOrder(buyer.id, input('buy', 1, 100), 'cached-bid');
+  assert.equal(await trading.matchSymbol('NOVA'), 0);
+  await trading.placeOrder(seller.id, input('sell', 1, 98), 'cached-later');
+  assert.equal(await trading.matchSymbol('NOVA'), 1);
+  assert.equal(Number((await db.Transaction.findOne()).price), 100);
 });

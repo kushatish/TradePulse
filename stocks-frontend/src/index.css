@@ -302,3 +302,73 @@ tr:last-child td {
 .night .negative {
   color: #ff8899;
 }
+.skeleton {
+  display: block;
+  width: min(48vw, 370px);
+  height: 2.6rem;
+  background: linear-gradient(105deg, #8593a71a, #8593a74a, #8593a71a);
+  background-size: 220% 100%;
+  border-radius: 10px;
+  animation: shimmer 1.3s ease-in-out infinite;
+}
+@keyframes shimmer {
+  to {
+    background-position: 220% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton,
+  .pulse {
+    animation: none;
+  }
+}
+@media (max-width: 640px) {
+  .container {
+    padding: 14px;
+  }
+  .card {
+    padding: 16px;
+    min-width: 0;
+  }
+  header > div {
+    gap: 10px !important;
+  }
+  header nav {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+  }
+  header .tag {
+    font-size: 10px;
+  }
+  header a {
+    overflow-wrap: anywhere;
+  }
+  .card .grid.grid-cols-2.gap-6 {
+    grid-template-columns: 1fr;
+  }
+  .card .grid.grid-cols-2.gap-6 table {
+    min-width: 0;
+  }
+  .card .grid.grid-cols-2.gap-6 td {
+    padding: 8px 3px;
+  }
+  input,
+  select {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .number {
+    overflow-wrap: anywhere;
+  }
+}
+.night .btn.secondary,
+.night .tabs,
+.night tr:hover {
+  background: #263958;
+  color: #e0ebff;
+}
+summary {
+  cursor: pointer;
+  font-weight: 650;
+}

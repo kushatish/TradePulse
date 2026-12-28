@@ -3,10 +3,11 @@ import { Link } from 'react-router-dom';
 import { api, getSession, inr } from '../services/api';
 export default function Form({ stockSymbol, currentPrice, onPlaced }) {
   const [side, setSide] = useState('buy');
-  const [mode, setMode] = useState('limit');
+  const [mode, setMode] = useState(getSession()?.guest ? 'market' : 'limit');
   const [quantity, setQuantity] = useState('1');
-  const [tif, setTif] = useState('GTC');
+  const [tif, setTif] = useState(getSession()?.guest ? 'IOC' : 'GTC');
   const [stop, setStop] = useState('');
+  const [trail, setTrail] = useState('');
   const [price, setPrice] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -23,17 +24,60 @@ export default function Form({ stockSymbol, currentPrice, onPlaced }) {
       order_type: side,
       order_mode: mode,
       time_in_force: tif,
+      trail_percent: side === 'sell' && mode === 'limit' && trail ? Number(trail) : null,
       stop_price: side === 'sell' && mode === 'limit' && stop ? Number(stop) : null,
       price: mode === 'limit' ? Number(price || currentPrice) : null,
     };
+    if (
+      !window.confirm(
+        'Review ' +
+          side +
+          ' · ' +
+          quantity +
+          ' ' +
+          stockSymbol +
+          ' · ' +
+          tif +
+          ' · ' +
+          (mode === 'market' ? 'protected market' : 'limit ' + inr(body.price)) +
+          ' · estimated ' +
+          inr(estimated) +
+          ' before fees. Actual fills depend on available depth.',
+      )
+    ) {
+      setBusy(false);
+      return;
+    }
     const signature = JSON.stringify(body);
     if (attempt.current?.signature !== signature)
       attempt.current = { signature, key: crypto.randomUUID() };
     try {
-      await api('/order/place-order', { method: 'POST', body, key: attempt.current.key });
+      const { order } = await api('/order/place-order', {
+        method: 'POST',
+        body,
+        key: attempt.current.key,
+      });
       attempt.current = null;
       setSuccess('Order accepted. Track its fills in your workspace.');
       onPlaced?.();
+      for (let i = 0; i < 6; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 750));
+        const page = await api('/order/all?limit=20').catch(() => null);
+        const row = page?.data?.find((o) => o.order_id === order.order_id);
+        if (row && row.status !== 'pending') {
+          setSuccess(
+            row.status.replace('_', ' ') +
+              ' · ' +
+              row.filled_quantity +
+              ' of ' +
+              row.quantity +
+              ' shares filled' +
+              (row.average_price ? ' at ' + inr(row.average_price) : ''),
+          );
+          onPlaced?.();
+          break;
+        }
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -90,9 +134,24 @@ export default function Form({ stockSymbol, currentPrice, onPlaced }) {
               step="0.01"
               min="0.01"
               max="10000000"
+              disabled={!!trail}
               value={stop}
               onChange={(e) => setStop(e.target.value)}
               placeholder="Activate at or below this price"
+            />
+          </label>
+        )}
+        {side === 'sell' && mode === 'limit' && (
+          <label className="field">
+            Trailing stop % (optional)
+            <input
+              type="number"
+              step="0.01"
+              min=".1"
+              max="50"
+              disabled={!!stop}
+              value={trail}
+              onChange={(e) => setTrail(e.target.value)}
             />
           </label>
         )}

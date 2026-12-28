@@ -1,3 +1,4 @@
+import Guest from './Guest';
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { api, saveSession } from '../services/api';
@@ -64,10 +65,22 @@ export default function Login() {
             Create an account
           </Link>
         </p>
-        <div className="border-t mt-6 pt-5 text-xs muted leading-6">
-          For the seeded local demo, use <strong>buyer@tradepulse.demo</strong> or{' '}
-          <strong>seller@tradepulse.demo</strong> with the password configured during seeding.
-        </div>
+        <Guest />
+        <button
+          className="mt-6 text-blue-600"
+          onClick={async () => {
+            const code = prompt('Enter your saved recovery code for the email above');
+            if (!code) return;
+            try {
+              await api('/user/reset', { method: 'POST', body: { email, code, password } });
+              setError('Password changed. Sign in with the new password.');
+            } catch (e) {
+              setError(e.message);
+            }
+          }}
+        >
+          Use the password above as a new password with a recovery code
+        </button>
       </div>
     </div>
   );

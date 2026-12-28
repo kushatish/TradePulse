@@ -1,3 +1,4 @@
+import Insights from './Insights';
 import { Link } from 'react-router-dom';
 import useResource from '../hooks/useResource';
 import { inr } from '../services/api';
@@ -105,8 +106,26 @@ export default function Portfolio() {
           </div>
         )}
       </section>
+      <Insights />
       <section className="card">
-        <h2 className="mb-5">Recent executions</h2>
+        <h2>Recent executions</h2>
+        {history.data?.length > 0 && (
+          <a
+            className="text-blue-600 text-sm"
+            download="executions.csv"
+            href={
+              'data:text/csv;charset=utf-8,' +
+              encodeURIComponent(
+                [
+                  Object.keys(history.data[0]).join(','),
+                  ...history.data.map((t) => Object.values(t).join(',')),
+                ].join('\r\n'),
+              )
+            }
+          >
+            Export displayed trades to CSV
+          </a>
+        )}
         <Feedback loading={history.loading} error={history.error} retry={history.refresh} />
         {history.data && (
           <div className="table-wrap">

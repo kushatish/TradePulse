@@ -71,6 +71,26 @@ app.use(
     },
   }),
 );
+// A shared quota supplements local limits across replicas during guest creation.
+app.use(
+  ['/api/v1/user/guest', '/api/v1/user/reset', '/api/v1/user/login'],
+  require('./utils/catchasync')(async (req, res, next) => {
+    const redis = require('./services/redis');
+    if (redis.status === 'ready' && redis.eval) {
+      const key = 'auth:' + require('crypto').createHash('sha256').update(req.ip).digest('hex');
+      const count = await redis
+        .eval(
+          "local n=redis.call('incr',KEYS[1]); if n==1 then redis.call('expire',KEYS[1],900) end; return n",
+          1,
+          key,
+        )
+        .catch(() => 0);
+      if (count > 30)
+        return res.status(429).json({ message: 'Please wait 15 minutes before trying again.' });
+    }
+    next();
+  }),
+);
 const authLimiter = rateLimit({
   windowMs: 15 * 60000,
   limit: 30,
@@ -81,7 +101,16 @@ const authLimiter = rateLimit({
     message: 'Too many authentication attempts; try again later',
   },
 });
-app.use(['/api/v1/user/login', '/api/v1/user/register', '/api/v1/user/pan-verify'], authLimiter);
+app.use(
+  [
+    '/api/v1/user/guest',
+    '/api/v1/user/reset',
+    '/api/v1/user/login',
+    '/api/v1/user/register',
+    '/api/v1/user/pan-verify',
+  ],
+  authLimiter,
+);
 app.use('/api/v1/user', require('./routes/userRoutes'));
 app.use('/api/v1/stock', require('./routes/stockRouter'));
 app.use('/api/v1/order', require('./routes/orderRouter'));

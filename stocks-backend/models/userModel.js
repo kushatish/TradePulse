@@ -8,6 +8,9 @@ module.exports = (sequelize, DataTypes) => {
       primaryKey: true,
       allowNull: false,
     },
+    guest_until: DataTypes.DATE,
+    session_version: { type: DataTypes.INTEGER, defaultValue: 0 },
+    recovery_hash: DataTypes.TEXT,
     role: {
       type: DataTypes.ENUM('admin', 'user'),
       allowNull: false,

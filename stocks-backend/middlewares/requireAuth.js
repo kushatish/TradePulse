@@ -14,9 +14,21 @@ exports.protect = catchAsync(async (req, res, next) => {
     throw new AppError('Session expired or invalid; please sign in again', 401);
   }
   const user = await db.User.findByPk(decoded.id, {
-    attributes: { exclude: ['password'] },
+    attributes: { exclude: ['password', 'recovery_hash'] },
   });
   if (!user || user.account_status !== 'active') throw new AppError('Account is unavailable', 401);
+  if (
+    (decoded.version ?? 0) !== user.session_version ||
+    (user.guest_until && user.guest_until <= new Date())
+  )
+    throw new AppError('Session expired', 401);
+  if (decoded.sid) {
+    const [rows] = await db.sequelize.query(
+      'SELECT 1 FROM sessions WHERE owner=:id AND id=:sid AND expires>now()',
+      { replacements: { id: user.id, sid: decoded.sid } },
+    );
+    if (!rows.length) throw new AppError('Session ended', 401);
+  }
   req.user = user;
   next();
 });

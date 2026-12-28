@@ -1,0 +1,32 @@
+import {test,expect} from '@playwright/test'
+test.use({launchOptions:{executablePath:process.env.CHROME_BIN||undefined}})
+for(const width of [1400,390])test('guest full journey '+width,async({page})=>{
+ test.setTimeout(90000)
+ await page.setViewportSize({width,height:920})
+ const base=process.env.DEMO_URL||'http://127.0.0.1:8001'
+ const errors=[]
+ page.on('pageerror',e=>errors.push(e.message))
+ page.on('dialog',d=>d.accept())
+ const snap=async name=>{if(process.env.CAPTURE==='yes')await page.screenshot({path:'../docs/screenshots/'+name+'-'+width+'.png'})}
+ const fits=async()=>expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
+ await page.goto(base)
+ await expect(page.getByText('6 listed instruments',{exact:false})).toBeVisible()
+ await fits()
+ await snap('markets')
+ await page.getByRole('button',{name:/Try demo/}).click()
+ await expect(page.getByText('Trade NOVA')).toBeVisible()
+ await fits()
+ await page.getByLabel('Order mode').selectOption('market')
+ await page.getByRole('button',{name:'Place buy order'}).click()
+ await expect(page.getByText(/1 of 1 shares filled/)).toBeVisible({timeout:13000})
+ await snap('ticket')
+ await page.getByText('Workspace',{exact:true}).click()
+ await expect(page.getByText('Portfolio allocation')).toBeVisible()
+ await fits()
+ await snap('portfolio')
+ await page.getByText('Toggle theme').click()
+ await expect(page.locator('html')).toHaveClass(/night/)
+ await page.getByLabel('Sign out').click()
+ await expect(page.getByRole('link',{name:'Sign in',exact:true})).toBeVisible()
+ expect(errors).toEqual([])
+})

@@ -32,7 +32,8 @@ export default function StockProfile() {
     };
     return () => source.close();
   }, [stockSymbol, refreshHistory, refreshBook]);
-  const stock = details.data?.data.stock;
+  const snapshot = details.data?.data.stock;
+  const stock = !details.error && snapshot?.stock_symbol === stockSymbol ? snapshot : null;
   const latest = latestQuote(stock, quote);
   const current = latest?.price ?? 0;
   const high = latest?.high ?? 0;
@@ -125,7 +126,20 @@ export default function StockProfile() {
                           {book.data[key].map((level) => (
                             <tr key={level.price}>
                               <td className={color}>{inr(level.price)}</td>
-                              <td className="number">{level.quantity}</td>
+                              <td
+                                className="number"
+                                style={{
+                                  background:
+                                    'linear-gradient(to right, ' +
+                                    (key === 'bids' ? '#10b98125' : '#f43f5e25') +
+                                    ' ' +
+                                    (100 * level.quantity) /
+                                      Math.max(...book.data[key].map((l) => l.quantity)) +
+                                    '%, transparent 0)',
+                                }}
+                              >
+                                {level.quantity}
+                              </td>
                             </tr>
                           ))}
                         </tbody>

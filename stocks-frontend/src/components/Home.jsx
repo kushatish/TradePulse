@@ -1,3 +1,5 @@
+import Guest from './Guest';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { FiArrowUpRight, FiSearch, FiLayers, FiShield, FiZap } from 'react-icons/fi';
 import useResource from '../hooks/useResource';
@@ -10,9 +12,20 @@ export default function Home() {
   const { data, loading, error, refresh } = useResource('/stock', 10000);
   const watch = useResource(getSession() ? '/user/wishlist' : null);
   const stocks = data?.data || [];
+  const [sector, setSector] = useState('All sectors');
+  const [sort, setSort] = useState('Symbol');
   const filtered = stocks.filter((s) =>
-    `${s.stock_symbol} ${s.company_name}`.toLowerCase().includes(search.toLowerCase()),
+    `${s.stock_symbol} ${s.company_name} ${s.sector}`.toLowerCase().includes(search.toLowerCase()),
   );
+  const visible = filtered
+    .filter((s) => sector === 'All sectors' || s.sector === sector)
+    .sort((a, b) =>
+      sort === 'Price'
+        ? a.current_price - b.current_price
+        : sort === 'Change'
+          ? b.price_change_percentage - a.price_change_percentage
+          : a.stock_symbol.localeCompare(b.stock_symbol),
+    );
   const leaders = [...stocks]
     .sort((a, b) => b.price_change_percentage - a.price_change_percentage)
     .slice(0, 3);
@@ -22,16 +35,21 @@ export default function Home() {
         <div>
           <p className="eyebrow !text-blue-300">Your market, in focus</p>
           <h1 className="max-w-xl">
-            Every trade tells
-            <br />a story. Make yours.
+            Practice trading.
+            <br />
+            See every fill.
           </h1>
           <p className="text-slate-300 mt-5 max-w-md text-sm leading-7">
-            Explore the order book, place a trade, and watch it settle. An exchange simulation with
-            transparent execution and a portfolio you can follow.
+            Trade fictional stocks against other participants and automated traders. Follow each
+            fill with transparent execution and a portfolio you can follow.
           </p>
-          <Link to="/dashboard/portfolio" className="btn mt-7">
-            Open workspace <FiArrowUpRight />
-          </Link>
+          {!getSession() ? (
+            <Guest />
+          ) : (
+            <Link to="/dashboard/portfolio" className="btn mt-7">
+              Open workspace <FiArrowUpRight />
+            </Link>
+          )}
         </div>
         <div className="bg-white/5 border border-white/10 rounded-2xl p-5 flex flex-col justify-center">
           <p className="eyebrow !text-slate-400">Market snapshot</p>
@@ -84,6 +102,28 @@ export default function Home() {
             {stocks.length} listed instruments · Quotes reflect simulated trades
           </p>
         </div>
+        <div className="flex flex-wrap gap-2">
+          {[
+            [
+              sector,
+              setSector,
+              ['All sectors', ...new Set(stocks.map((s) => s.sector).filter(Boolean))],
+            ],
+            [sort, setSort, ['Symbol', 'Price', 'Change']],
+          ].map(([value, set, opts], i) => (
+            <select
+              className="card !p-2"
+              key={i}
+              aria-label={i ? 'Sort by' : 'Sector'}
+              value={value}
+              onChange={(e) => set(e.target.value)}
+            >
+              {opts.map((opt) => (
+                <option key={opt}>{opt}</option>
+              ))}
+            </select>
+          ))}
+        </div>
         <label className="relative w-full sm:w-72">
           <FiSearch className="absolute left-3 top-4 text-slate-400" />
           <input
@@ -100,7 +140,7 @@ export default function Home() {
       <Feedback loading={loading} error={error} retry={refresh} />
       {!loading && !error && (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filtered.map((s) => (
+          {visible.map((s) => (
             <StockCard
               key={s.stock_symbol}
               stock={s}
@@ -110,7 +150,7 @@ export default function Home() {
           ))}
         </div>
       )}
-      {!loading && !error && !filtered.length && (
+      {!loading && !error && !visible.length && (
         <div className="card empty">No instruments match your search.</div>
       )}
     </div>

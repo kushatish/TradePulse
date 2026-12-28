@@ -14,7 +14,7 @@ Try a buy at the seeded ask, then inspect the one-minute candles and scrub execu
 
 ## Accounting and recovery
 
-Positions store total cost in paise. Partial sales allocate the proportional cost rounded down, leaving residual paise for the final sale. A legacy user JSON projection stays available to older readers. Active sell remainders reserve shares.
+Positions store total cost in paise. Partial sales allocate the proportional cost rounded down, leaving residual paise for the final sale. Migration 003 consumes legacy position input and uses holdings as the authoritative store. Active sell remainders reserve shares.
 
 Each wallet write appends a balanced journal row with available, reserved and clearing legs in paise. The PostgreSQL transaction ID groups rows. Clearing nets to zero for settlement, and offsets external funding for single-user credits. The reconciliation command compares journal totals to wallet balances, open reservations to assets, and fills to execution records. It exits nonzero on mismatches. Run it after migrations and periodically against the same database. It does not independently verify external funds.
 
@@ -30,7 +30,7 @@ Run `node scripts/bookBenchmark.js` in stocks-backend. Node 24.24.0 on a shared 
 |         10,000 |      5.46 |  19.78 |  21.01 |
 |        100,000 |     95.98 | 224.19 | 264.49 |
 
-The numbers exclude HTTP, database locks, Redis and settlement writes. Each batch still reads a symbol's active book. Many self trades or unsuccessful FOK checks can require repeated scans.
+The numbers exclude HTTP, database locks, Redis and settlement writes. Release 003 caches the processed prefix and replays changes when possible. Many self trades or unsuccessful FOK checks can require repeated scans.
 
 ## Operations
 

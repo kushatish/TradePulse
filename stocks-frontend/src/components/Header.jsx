@@ -1,7 +1,7 @@
 import useSession from '../hooks/useSession';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { FiActivity, FiLogOut, FiUser } from 'react-icons/fi';
-import { logout } from '../services/api';
+import { logout, api } from '../services/api';
 export default function Header() {
   const session = useSession();
   const navigate = useNavigate();
@@ -51,6 +51,7 @@ export default function Header() {
                 aria-label="Sign out"
                 title="Sign out"
                 onClick={() => {
+                  api('/user/logout', { method: 'POST' }).catch(() => {});
                   logout();
                   navigate('/');
                 }}

@@ -71,9 +71,11 @@ function arrival(a, b) {
 }
 // Replay outstanding orders by arrival. Immediate orders see only earlier liquidity.
 // Never split an incoming FOK across transactions.
-function plan(orders, paise, max = 100) {
-  const bids = new Side(-1),
-    asks = new Side(1),
+function newBook() {
+  return { bids: new Side(-1), asks: new Side(1) };
+}
+function plan(orders, paise, max = 100, book = newBook()) {
+  const { bids, asks } = book,
     events = [];
   for (const order of [...orders].sort(arrival)) {
     if (events.length >= max) break;
@@ -106,4 +108,4 @@ function plan(orders, paise, max = 100) {
   }
   return events;
 }
-module.exports = { plan, arrival };
+module.exports = { plan, arrival, newBook };

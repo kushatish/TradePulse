@@ -3,13 +3,7 @@ const db = require('../services/db');
 const catchAsync = require('../utils/catchasync');
 const AppError = require('../utils/Apperror');
 const { parse, signupSchema, z } = require('../utils/validation');
-const { sendtoken } = require('../middlewares/jwt');
-const session = (user) => ({
-  id: user.id,
-  token: sendtoken(user.id),
-  email: user.email,
-  username: user.username,
-});
+const { issue } = require('../services/accounts');
 exports.login = catchAsync(async (req, res) => {
   const { email, password } = parse(
     z.object({
@@ -25,7 +19,7 @@ exports.login = catchAsync(async (req, res) => {
   const user = await db.User.findOne({ where: { email } });
   if (!user || user.account_status !== 'active' || !(await bcrypt.compare(password, user.password)))
     throw new AppError('Invalid email or password', 401);
-  res.json({ message: 'Login successful', user: session(user) });
+  res.json({ message: 'Login successful', user: await issue(user, res) });
 });
 exports.signup = catchAsync(async (req, res) => {
   const input = parse(signupSchema, req.body);
@@ -40,7 +34,7 @@ exports.signup = catchAsync(async (req, res) => {
   res.status(201).json({
     status: 'success',
     message: 'Account created',
-    user: session(user),
+    user: await issue(user, res),
   });
 });
 exports.verifypan = catchAsync(async (req, res) => {

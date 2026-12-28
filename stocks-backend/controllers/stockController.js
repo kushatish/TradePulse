@@ -59,6 +59,7 @@ exports.getAllstocks = catchAsync(async (req, res) => {
     order: [['stock_symbol', 'ASC']],
     limit: 100,
   });
+  res.set('Cache-Control', 'public, max-age=2');
   res.json({ status: 'success', data: stocks.map(serialize) });
 });
 exports.getStockDetails = catchAsync(async (req, res) => {
@@ -89,6 +90,7 @@ exports.getOrderBook = catchAsync(async (req, res) => {
     where: {
       stock_symbol: stockSymbol,
       order_mode: 'limit',
+      time_in_force: 'GTC',
       [Op.or]: [{ stop_price: null }, { activated_at: { [Op.ne]: null } }],
       status: { [Op.in]: ['pending', 'partially_filled'] },
     },
@@ -117,27 +119,5 @@ exports.streamQuotes = catchAsync(async (req, res) => {
   });
   res.flushHeaders();
   res.write(': connected\n\n');
-  const redis = require('../services/redis').duplicate();
-  let closed = false;
-  const heartbeat = setInterval(() => {
-    if (!closed) res.write(': heartbeat\n\n');
-  }, 15000);
-  const cleanup = () => {
-    if (closed) return;
-    closed = true;
-    clearInterval(heartbeat);
-    redis.disconnect();
-  };
-  res.on('close', cleanup);
-  redis.on('error', () => {
-    cleanup();
-    res.end();
-  });
-  redis.on('message', (channel, message) => {
-    if (!closed) res.write(`data: ${message}\n\n`);
-  });
-  await redis.subscribe(`stock:${stockSymbol}`).catch(() => {
-    cleanup();
-    res.end();
-  });
+  require('../services/quotes').listen(stockSymbol, res);
 });

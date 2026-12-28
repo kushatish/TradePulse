@@ -20,7 +20,7 @@ export default function useResource(path, interval = 0) {
       try {
         const result = await api(path, { signal: controller.signal });
         if (active) {
-          setData(result);
+          setData({ path, result });
           setError('');
         }
       } catch (err) {
@@ -39,5 +39,5 @@ export default function useResource(path, interval = 0) {
       if (timer) clearInterval(timer);
     };
   }, [path, interval, revision]);
-  return { data, loading, error, refresh };
+  return { data: data?.path === path ? data.result : null, loading, error, refresh };
 }

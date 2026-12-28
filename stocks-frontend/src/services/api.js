@@ -14,7 +14,8 @@ export function logout() {
   sessionStorage.removeItem('tradepulse.session');
   window.dispatchEvent(new Event('tradepulse.session'));
 }
-export async function api(path, { method = 'GET', body, key, signal } = {}) {
+let refreshing;
+export async function api(path, { retry = true, method = 'GET', body, key, signal } = {}) {
   const session = getSession();
   const response = await fetch(`${API_BASE}${path}`, {
     method,
@@ -28,7 +29,28 @@ export async function api(path, { method = 'GET', body, key, signal } = {}) {
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    if (response.status === 401 && session) logout();
+    if (response.status === 401 && session && retry && path !== '/user/login') {
+      try {
+        if (getSession()?.token === session.token) {
+          refreshing ??= fetch(API_BASE + '/user/refresh', { method: 'POST' })
+            .then(async (r) => {
+              if (!r.ok) throw Error('Session expired');
+              const next = (await r.json()).user;
+              if (next.id !== session.id || getSession()?.id !== next.id)
+                throw Error('Session changed');
+              saveSession(next);
+            })
+            .finally(() => {
+              refreshing = null;
+            });
+          await refreshing;
+        }
+        if (getSession()?.id === session.id)
+          return api(path, { method, body, key, signal, retry: false });
+      } catch {
+        if (getSession()?.token === session.token) logout();
+      }
+    }
     throw new Error(data.message || `Request failed (${response.status})`);
   }
   return data;

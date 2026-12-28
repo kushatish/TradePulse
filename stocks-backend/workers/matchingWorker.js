@@ -4,7 +4,7 @@ const { recover } = require('../services/recovery');
 const db = require('../services/db');
 const redis = require('../services/redis');
 const { matchSymbol } = require('../services/tradingService');
-let worker;
+let worker, maintenance;
 let timer;
 let sweeping = false;
 async function sweep() {
@@ -35,10 +35,12 @@ async function main() {
   );
   timer = setInterval(sweep, 1000);
   await sweep();
+  maintenance = require('../services/simulation').start();
   console.log(JSON.stringify({ event: 'matching_worker_ready' }));
 }
 async function stop() {
   clearInterval(timer);
+  clearInterval(maintenance);
   if (worker) await worker.close();
   while (sweeping) await new Promise((resolve) => setTimeout(resolve, 50));
   await require('../services/queue').queue.close();
